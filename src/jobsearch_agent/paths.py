@@ -12,7 +12,23 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-ENGINE_ROOT = Path(__file__).resolve().parents[2]
+def _engine_root() -> Path:
+    """The repository checkout (schemas/, skills/, workflows/ live there, not inside the package).
+
+    Works when run from a clone (`python jsa.py`) or after `pip install -e .`. A plain
+    `pip install .` copies only the package, so point JSA_ENGINE_ROOT at the clone instead.
+    """
+    env = os.environ.get("JSA_ENGINE_ROOT")
+    candidate = Path(env).expanduser() if env else Path(__file__).resolve().parents[2]
+    if not (candidate / "schemas" / "user-profile.schema.json").is_file():
+        raise SystemExit(
+            f"Can't find the job-search-agent repository files at {candidate}. Run from a clone "
+            "(python jsa.py ...), install with `pip install -e <clone>`, or set JSA_ENGINE_ROOT to the clone."
+        )
+    return candidate
+
+
+ENGINE_ROOT = _engine_root()
 SCHEMA_DIR = ENGINE_ROOT / "schemas"
 SKILLS_DIR = ENGINE_ROOT / "skills"
 WORKFLOWS_DIR = ENGINE_ROOT / "workflows"

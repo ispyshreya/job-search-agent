@@ -19,7 +19,10 @@ def _load_profile(user: str, require_approved: bool = False) -> dict:
     path = paths.profile_path(user)
     if not path.exists():
         raise SystemExit(f"No profile at {path}. Run onboarding first.")
-    prof = P.load(path)
+    try:
+        prof = P.load(path)
+    except ValueError as e:
+        raise SystemExit(str(e))
     if require_approved and prof.get("profile_status") != "approved":
         raise SystemExit("Profile is still a draft. Finish onboarding and run `jsa profile approve` first.")
     return prof
@@ -84,7 +87,13 @@ def cmd_profile(args):
     if args.action == "touch":
         P.mark_changed(path, args.change or "Profile edited")
         print("Recorded change; profile is back to draft until re-approved."); return
-    prof = P.load(path)
+    try:
+        prof = P.load(path)
+    except ValueError as e:
+        if args.action == "validate":
+            _out({"valid": False, "errors": [str(e)]})
+            sys.exit(1)
+        raise SystemExit(str(e))
     if args.action == "validate":
         errs = P.validate(prof)
         _out({"valid": not errs, "errors": errs})
@@ -177,7 +186,7 @@ def cmd_track(args):
         out = []
         for job in _read_jobs(args):
             ev = evaluate(job, prof)
-            row, created = t.add(job, ev, status=args.status)
+            row, created = t.add(job, ev, status=args.status or "new")
             if args.fit_score is not None:
                 row["fit_score"] = str(args.fit_score)
             if args.why:
@@ -195,6 +204,10 @@ def cmd_track(args):
             fields["status"] = args.status
         if args.note:
             fields["note"] = args.note
+        if args.why:
+            fields["why_fit"] = args.why
+        if args.fit_score is not None:
+            fields["fit_score"] = args.fit_score
         try:
             row = t.update(args.id, **fields)
         except (KeyError, ValueError) as e:
@@ -205,6 +218,8 @@ def cmd_track(args):
         rows = [r for r in t.rows if not args.status or r.get("status") in args.status]
         if args.json:
             _out(rows)
+        elif not rows:
+            print("No jobs tracked yet." if not args.status else f"No jobs with status {', '.join(args.status)}.")
         else:
             for r in rows:
                 print(f"{r['id']}  {r.get('status', ''):<15} {r.get('fit_score') or r.get('rule_score') or '-':>4}  "
@@ -299,30 +314,37 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"jsa {__version__}")
     p.add_argument("--home", help="data directory (default: $JSA_HOME or ~/.job-search-agent)")
     p.add_argument("--user", help="user id (default: $JSA_USER or the only user)")
+    # Also accept --home/--user after the subcommand (`jsa init --user x`); SUPPRESS keeps the global value.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--home", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    common.add_argument("--user", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("status", help="users, profile state, installed skills").set_defaults(fn=cmd_status)
+    def add(name, **kw):
+        return sub.add_parser(name, parents=[common], **kw)
 
-    s = sub.add_parser("init", help="create a draft profile for a new user")
+    add("status", help="users, profile state, installed skills").set_defaults(fn=cmd_status)
+
+    s = add("init", help="create a draft profile for a new user")
     s.add_argument("--name", required=True)
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_init)
 
-    s = sub.add_parser("profile", help="validate/show/summary/approve/touch/path")
+    s = add("profile", help="validate/show/summary/approve/touch/path")
     s.add_argument("action", choices=["validate", "show", "summary", "approve", "touch", "path"])
     s.add_argument("--change", help="for touch: what changed")
     s.set_defaults(fn=cmd_profile)
 
-    s = sub.add_parser("extract", help="extract text from a resume or job description file")
+    s = add("extract", help="extract text from a resume or job description file")
     s.add_argument("file")
     s.add_argument("--sections", action="store_true")
     s.set_defaults(fn=cmd_extract)
 
-    s = sub.add_parser("evaluate", help="score job(s) against the profile")
+    s = add("evaluate", help="score job(s) against the profile")
     s.add_argument("--job-file", required=True, help="JSON file (object or list), or - for stdin")
     s.set_defaults(fn=cmd_evaluate)
 
-    s = sub.add_parser("discover", help="pull configured ATS boards, score, dedupe")
+    s = add("discover", help="pull configured ATS boards, score, dedupe")
     s.add_argument("--source", action="append", help="override sources, e.g. greenhouse:acme")
     s.add_argument("--add", action="store_true", help="add recommend/strong matches to the tracker")
     s.add_argument("--min-score", type=float, default=0)
@@ -331,7 +353,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int, default=25)
     s.set_defaults(fn=cmd_discover)
 
-    s = sub.add_parser("track", help="tracker: add/update/list")
+    s = add("track", help="tracker: add/update/list")
     s.add_argument("action", choices=["add", "update", "list"])
     s.add_argument("id", nargs="?")
     s.add_argument("--job-file")
@@ -343,27 +365,27 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_track)
 
-    sub.add_parser("followups", help="what needs a follow-up").set_defaults(fn=cmd_followups)
-    s = sub.add_parser("report", help="pipeline report")
+    add("followups", help="what needs a follow-up").set_defaults(fn=cmd_followups)
+    s = add("report", help="pipeline report")
     s.add_argument("--save", action="store_true")
     s.set_defaults(fn=cmd_report)
-    s = sub.add_parser("history", help="recent runs")
+    s = add("history", help="recent runs")
     s.add_argument("--limit", type=int, default=20)
     s.set_defaults(fn=cmd_history)
-    sub.add_parser("search-links", help="job-board search links for the user to open").set_defaults(fn=cmd_links)
+    add("search-links", help="job-board search links for the user to open").set_defaults(fn=cmd_links)
 
-    s = sub.add_parser("draft-check", help="flag unverifiable claims in a draft")
+    s = add("draft-check", help="flag unverifiable claims in a draft")
     s.add_argument("file")
     s.add_argument("--job-file")
     s.set_defaults(fn=cmd_draft_check)
 
-    s = sub.add_parser("skill", help="install/uninstall/list/render personalized skills")
+    s = add("skill", help="install/uninstall/list/render personalized skills")
     s.add_argument("action", choices=["install", "uninstall", "install-onboarding", "list", "render"])
     s.add_argument("--name")
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_skill)
 
-    s = sub.add_parser("schedule", help="render prompts for scheduled tasks")
+    s = add("schedule", help="render prompts for scheduled tasks")
     s.add_argument("action", choices=["render", "list"])
     s.add_argument("task", nargs="?")
     s.add_argument("--out")
@@ -372,6 +394,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to a legacy code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
     if args.home:
         os.environ["JSA_HOME"] = args.home

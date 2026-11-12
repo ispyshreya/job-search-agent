@@ -26,7 +26,7 @@ For each of `search.queries` × the priority locations, use at most 8–10 searc
 - **Sources of type `job_board`:** search them via web search with `site:`.
 
 For each promising posting:
-1. Write a JSON object matching `schemas/job.schema.json` to `<data>/materials/jobs/<slug>.json`. Include:
+1. Write a JSON object matching the engine's `schemas/job.schema.json` (the SKILL.md gives its full path) to `<data>/materials/jobs/<slug>.json`. Include:
    - title, company, location, url, posted_date, description (the full text if you have it)
    - pay_text, and `verified: true` only if you opened the live posting
 2. Run `jsa evaluate --job-file <file>`, then apply your judgement (see `evaluation.md`).

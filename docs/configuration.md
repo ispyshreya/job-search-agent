@@ -43,6 +43,8 @@ Searches and scheduled runs only use **approved** profiles. That way you always 
 5. **Verdict:** `strong` ≥ `strong_match_threshold`, `recommend` ≥ `recommend_threshold`, otherwise `weak`. `excluded` if any hard filter hit.
 
 **Rule format:** `{field, op, value, reason}`.
+- **Pay fields:** use `pay_max_annual` / `pay_max_hourly` (normalized across hourly and salaried postings) rather than raw `pay_max`.
+- **Keywords match literally** (whole phrases, case-insensitive). List the variants people actually write, and avoid single broad words in exclusion lists.
 - **Ops:** `contains_any`, `not_contains_any`, `equals`, `in`, `not_in`, `lt`, `lte`, `gt`, `gte`, `missing`.
 - **Missing values** never match, except with `missing`.
 

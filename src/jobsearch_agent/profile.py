@@ -20,7 +20,12 @@ BUILTIN_CRITERIA = {"title", "content", "location", "compensation", "seniority",
 
 def load(path: Path) -> dict:
     with open(path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
+        try:
+            data = yaml.safe_load(f)
+        except yaml.YAMLError as e:
+            mark = getattr(e, "problem_mark", None)
+            where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+            raise ValueError(f"{path} is not valid YAML{where}: {getattr(e, 'problem', e)}") from None
     if not isinstance(data, dict):
         raise ValueError(f"{path} is not a YAML mapping")
     return data
@@ -159,9 +164,14 @@ def summary_markdown(prof: dict) -> str:
         out.append(f"- Credential: {c['name']} ({c.get('status', 'active')})")
     for p in bg.get("positions", []):
         out.append(f"- {p['title']}, {p['employer']} ({p.get('start') or '?'} to {p.get('end') or 'present'})")
-    unverified = [f for f in bg.get("facts", []) if not f["verified"]]
-    out.append(f"- Fact ledger: {len(bg.get('facts', []))} accomplishments "
-               f"({len(unverified)} unverified; unverified facts are never used in drafts)")
+    facts = bg.get("facts", [])
+    out.append(f"- Accomplishments ({len(facts)}). Only ✓ items are used in resumes, letters and answers; "
+               "confirm or correct any marked ?:")
+    for f in facts:
+        out.append(f"  - {'✓' if f['verified'] else '?'} {f['text']} _(from {f['source']})_")
+    for c in bg.get("certifications", []) + bg.get("licenses", []) + bg.get("education", []):
+        if c.get("verified") is False:
+            out.append(f"  - ? credential/education not yet confirmed: {c.get('name') or c.get('institution')}")
     out.append("")
 
     out += ["## 2. Career objective", ob.get("summary") or "_missing_", "",
@@ -172,8 +182,19 @@ def summary_markdown(prof: dict) -> str:
         sen = ob["seniority"]
         out.append(f"- Seniority: {', '.join(sen.get('levels', [])) or 'any'}; postings asking up to "
                    f"{sen.get('max_years_required', '?')} yrs (+{sen.get('stretch_years', 0) or 0} stretch)")
-    locs = [f"{l['name']} ({l.get('priority', 'acceptable')})" for l in ob.get("locations", [])]
-    out.append(f"- Locations: {', '.join(locs) or 'not set'}")
+    out.append("- Locations:" if ob.get("locations") else "- Locations: not set")
+    for l in ob.get("locations", []):
+        extra = []
+        if l.get("aliases"):
+            extra.append("also matches " + ", ".join(l["aliases"]))
+        if l.get("max_commute_minutes"):
+            extra.append(f"max {l['max_commute_minutes']} min commute")
+        if l.get("remote_scope"):
+            extra.append(f"scope {l['remote_scope']}")
+        out.append(f"  - {l['name']} ({l.get('priority', 'acceptable')})" + (f": {'; '.join(extra)}" if extra else ""))
+    if ob.get("relocation"):
+        out.append(f"- Relocation: {'yes' if ob['relocation'].get('willing') else 'no'}"
+                   + (f" ({ob['relocation']['conditions']})" if ob["relocation"].get("conditions") else ""))
     out.append(f"- Arrangements: {', '.join(ob.get('work_arrangements', [])) or 'any'}")
     comp = ob.get("compensation", {})
     out.append(f"- Pay floor: {_fmt_money(comp.get('base_min'), prof)}; target: {_fmt_money(comp.get('base_target'), prof)}")
@@ -224,21 +245,29 @@ def summary_markdown(prof: dict) -> str:
 
     out += ["## 6. Application preferences"]
     r = ap.get("resume", {})
-    out.append(f"- Resume: {r.get('master_path', 'not provided')}; tailoring: {r.get('tailoring', 'light')}")
+    out.append(f"- Resume: {r.get('master_path', 'not provided')}; tailoring: {r.get('tailoring', 'light')}"
+               + (f"; max {r['max_pages']} page(s)" if r.get("max_pages") else ""))
     cl = ap.get("cover_letter", {})
-    out.append(f"- Cover letters: {cl.get('when', 'when_required')}" + (f", ~{cl['length_words']} words" if cl.get("length_words") else ""))
+    when = {"never": "never", "when_required": "only when the posting requires one",
+            "strong_matches": "for strong matches", "always": "always"}.get(cl.get("when", "when_required"))
+    out.append(f"- Cover letters: {when}" + (f", ~{cl['length_words']} words" if cl.get("length_words") else "")
+               + (f", tone: {cl['tone']}" if cl.get("tone") else ""))
     ws = ap.get("writing_style", {})
     if ws:
         out.append(f"- Voice: {ws.get('voice', '')}; avoid: {', '.join(ws.get('avoid', []))}")
     if ap.get("private_topics"):
         out.append(f"- Never mention to employers: {len(ap['private_topics'])} private topic(s)")
-    out.append(f"- Demographic questions: {ap.get('demographic_questions', 'decline')}")
+    out.append(f"- Demographic questions: {ap.get('demographic_questions', 'decline').replace('_', ' ')}")
+    for a in ap.get("standard_answers", []):
+        out.append(f"- Standard answer{'' if a.get('approved') else ' (not yet approved)'}: \"{a['question']}\" → {a['answer']}")
     fu = ap.get("followup", {})
     out.append(f"- Follow up {fu.get('days_after_apply', 7)} days after applying, at most {fu.get('max_followups', 2)} times")
     out.append("")
 
     out += ["## 7. Automation and permissions",
-            f"- Prefill forms: {'yes' if perm.get('may_fill_forms') else 'no'}; read email: {'yes' if perm.get('may_read_email') else 'no'}",
+            f"- Prefill forms (never submit): {'yes' if perm.get('may_fill_forms') else 'no'}; "
+            f"use a browser to read pages: {'yes' if perm.get('may_use_browser') else 'no'}; "
+            f"read job email (read-only): {'yes' if perm.get('may_read_email') else 'no'}",
             f"- Always asks you first: {', '.join(perm['require_approval'])}"]
     for sch in au.get("schedules", []):
         out.append(f"- Scheduled: {sch['task']} {sch.get('when', '')}" + ("" if sch.get("enabled", True) else " (off)"))

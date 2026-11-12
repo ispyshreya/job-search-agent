@@ -62,7 +62,7 @@ _YEARS = re.compile(r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2})\s*)
 
 
 def parse_years(text: str | None) -> float | None:
-    """Minimum years of experience asked for (the smallest 'N years' near 'experience')."""
+    """Years of experience asked for: the largest 'N years' stated near 'experience' (e.g. '3+ years ... 2 in management' -> 3)."""
     if not text:
         return None
     found = []
@@ -71,7 +71,7 @@ def parse_years(text: str | None) -> float | None:
         if "experience" in window or "exp." in window:
             found.append(float(m.group(1)))
     found = [v for v in found if v <= 40]
-    return min(found) if found else None
+    return max(found) if found else None
 
 
 _TRAVEL = [

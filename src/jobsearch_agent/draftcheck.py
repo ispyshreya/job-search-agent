@@ -74,6 +74,28 @@ def check(draft: str, prof: dict, job_text: str = "") -> dict:
             else:
                 issues.append({"type": "credential", "value": cred, "problem": "not in your profile"})
 
+    # Years of experience claimed beyond what the profile records.
+    have = prof["background"].get("years_experience")
+    if have is not None:
+        for m in re.finditer(r"(\d{1,2})\+?\s*(?:years|yrs)", draft, re.I):
+            window = draft[m.start(): m.end() + 40].lower()
+            if "experience" in window and float(m.group(1)) > float(have) + 0.5:
+                issues.append({"type": "years", "value": m.group(0),
+                               "problem": f"claims more experience than your profile records ({have:g} years)"})
+
+    # Credentials claimed as held when the profile says in progress / planned / expired.
+    hedges = r"(in progress|pursuing|candidate|expected|working toward|studying for|enrolled|completing|lapsed|expired|former)"
+    for c in prof["background"].get("certifications", []) + prof["background"].get("licenses", []) + \
+            [{"name": e.get("degree", ""), "status": "in_progress" if e.get("status") == "in_progress" else "active"}
+             for e in prof["background"].get("education", []) if e.get("degree")]:
+        if c.get("status") in ("in_progress", "planned", "expired") and c["name"]:
+            for m in re.finditer(r"(?<![A-Za-z])" + re.escape(c["name"]) + r"(?![A-Za-z])", draft, re.I):
+                near = draft[max(0, m.start() - 50): m.end() + 50].lower()
+                if not re.search(hedges, near):
+                    issues.append({"type": "credential_status", "value": c["name"],
+                                   "problem": f"profile says {c['status'].replace('_', ' ')}; say so (e.g. 'PMP candidate') instead of implying you hold it"})
+                    break
+
     low = draft.lower()
     for topic in prof.get("application", {}).get("private_topics", []):
         words = [w for w in re.findall(r"[a-z]{4,}", topic.lower())]

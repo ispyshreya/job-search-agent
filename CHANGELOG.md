@@ -21,4 +21,14 @@ A change to the profile format bumps `schema_version` and the major version, wit
 - Generic personal-skill template that holds paths only and reads the profile at runtime.
 - Workflow playbooks: discovery, evaluation, resume tailoring, applications, interview prep, follow-ups, scheduled runs, profile updates; ATS form-filling playbooks.
 - Six hypothetical example profiles across different careers.
+- Acceptance testing (see docs/testing.md) found and fixed:
+  - CLI flag order: `--user`/`--home` now work before or after the subcommand
+  - empty status on `track add`; `track update --why` ignored
+  - pay-floor rules on hourly postings: added `pay_*_annual` / `pay_*_hourly` fields
+  - years parsed as the smaller number; phone parsing
+  - YAML tracebacks; Windows console encoding
+  - `draft-check` now catches inflated years and in-progress credentials
+  - the approval summary lists every fact for confirmation
+  - unknowns are reported even without a matching criterion
+  - `weighted_score` shows clipped adjustments
 - Tests: onboarding lifecycle, profile validation, cross-industry scoring, engine, no-personal-data scan, opt-in live ATS checks.

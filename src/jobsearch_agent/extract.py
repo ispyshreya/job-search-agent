@@ -73,7 +73,7 @@ def sections(text: str) -> dict[str, str]:
 
 def contact_hints(text: str) -> dict:
     email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", text)
-    phone = re.search(r"(\+?\d[\d\s().-]{8,}\d)", text)
+    phone = re.search(r"(\+?\(?\d[\d\s().-]{8,}\d)", text)
     linkedin = re.search(r"(https?://)?(www\.)?linkedin\.com/in/[\w-]+/?", text, re.I)
     return {"email": email.group(0) if email else None, "phone": phone.group(0).strip() if phone else None,
             "linkedin": linkedin.group(0) if linkedin else None}

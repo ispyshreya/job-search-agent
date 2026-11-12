@@ -1,6 +1,6 @@
 # Turning the interview into a profile
 
-The profile is YAML at `{{JSA_HOME}}/users/<id>/profile.yaml`. The schema is `{{ENGINE_ROOT}}/schemas/user-profile.schema.json`. Start from the skeleton `jsa init` created, fill it in, and run `jsa profile validate` until it passes. Five complete examples are in `{{ENGINE_ROOT}}/examples/hypothetical-profiles/`. Copy the style of the closest one.
+The profile is YAML at `{{JSA_HOME}}/users/<id>/profile.yaml`. The schema is `{{ENGINE_ROOT}}/schemas/user-profile.schema.json`. Start from the skeleton `jsa init` created, fill it in, and run `jsa --user <id> profile validate` until it passes. Six complete examples are in `{{ENGINE_ROOT}}/examples/hypothetical-profiles/`. Copy the style of the closest one.
 
 ## Mapping answers to fields
 | Interview answer | Profile field |
@@ -34,17 +34,28 @@ The profile is YAML at `{{JSA_HOME}}/users/<id>/profile.yaml`. The schema is `{{
 A rule matches a job when the condition is true:
 ```yaml
 - {field: description, op: contains_any, value: ["no visa sponsorship", "must be a US citizen"], reason: "needs sponsorship"}
-- {field: pay_max, op: lt, value: 55000, reason: "pay below floor"}
+- {field: pay_max_annual, op: lt, value: 55000, reason: "pay below floor"}   # or pay_max_hourly for hourly floors
 - {field: travel_percent, op: gt, value: 50, reason: "travel over 50%"}
 - {field: work_arrangement, op: equals, value: onsite, reason: "onsite only"}
 ```
 - **Fields:**
   - title, company, location, description
-  - pay_min, pay_max (in the posting's own period), years_required, travel_percent
+  - pay_min_annual, pay_max_annual, pay_min_hourly, pay_max_hourly (normalized, so hourly and salaried postings compare correctly), plus raw pay_min / pay_max in the posting's own period (avoid these in floor rules)
+  - years_required, travel_percent
   - company_size, work_arrangement, employment_type
   - any `extra_tracker_fields` name
 - **Ops:** contains_any, not_contains_any, equals, in, not_in, lt, lte, gt, gte, missing.
 - **Missing data never matches** (except `op: missing`). So a pay-floor filter doesn't drop postings that don't list pay; the compensation criterion marks pay as unknown instead.
+
+## Keyword matching is literal
+Keywords, signals and `industries_avoid` match exact phrases, case-insensitively and on word boundaries. So:
+- **List the variants people actually write:** "dental product sales", "dental sales", "sales representative".
+- **Avoid single broad words in avoid-lists.** For example, "insurance" in `industries_avoid` would also exclude a normal office job that mentions "insurance verification". Use the specific phrase instead ("insurance call center"), or put it in a negative signal so it lowers the score rather than excluding the job.
+
+## Career changers: block the role they're leaving
+A posting for the user's *current or past* role often shares words with their target titles, so it gets partial title credit. Example: a hygienist targeting "Dental Office Manager" would see "Registered Dental Hygienist" postings score well.
+- **Add the titles they're leaving** to `title_keywords_exclude`. Or, if they'd still consider them as a fallback, add a cap: `{field: title, op: contains_any, value: [...], max_score: 4}`.
+- **Test it** in the scoring spot-check below, using a posting for their old role.
 
 ## Criteria
 - **Built-in ids:** `title`, `content`, `location`, `compensation`, `seniority`, `company`, `travel`, `arrangement`, `industry`. Use only the ones that matter, weighted by the user's ranking.
@@ -73,7 +84,7 @@ A rule matches a job when the condition is true:
 1. `jsa --user <id> profile validate` passes.
 2. `jsa --user <id> profile summary` reads correctly. Show it to the user.
 3. Spot-check the scoring:
-   - write one plausible "ideal" posting and one clear mismatch as JSON
+   - write one plausible "ideal" posting and one clear mismatch as JSON (for career changers, also one posting for the role they're leaving)
    - run `jsa --user <id> evaluate --job-file <file>`
    - the ideal should score ≥ the strong threshold and the mismatch should score low or be excluded
    - if not, adjust the weights or keywords and say what you changed

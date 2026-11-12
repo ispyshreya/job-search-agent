@@ -6,6 +6,7 @@ import pytest
 from conftest import EXAMPLES, FIXTURES, install_example, run_cli
 from jobsearch_agent import discover, jobs, paths, profile as P
 from jobsearch_agent.draftcheck import check
+from jobsearch_agent.evaluate import evaluate as evaluate_job
 from jobsearch_agent.links import search_links
 from jobsearch_agent.report import followups, pipeline_report
 from jobsearch_agent.schedule import TASKS, render
@@ -202,3 +203,75 @@ def test_track_and_evaluate_cli(home, tmp_path, capsys):
     run_cli("--user", uid, "track", "update", added["id"], "--status", "interviewing", "--note", "phone screen Tue")
     row = json.loads(capsys.readouterr().out)
     assert row["status"] == "interviewing" and row["fit_score"] == "9.0"
+
+
+# ---------- regressions found by the skill acceptance test ----------
+def test_cli_track_add_sets_status_and_update_accepts_why(home, tmp_path, capsys):
+    uid = install_example("construction-pm")
+    job_file = tmp_path / "job.json"
+    job_file.write_text(json.dumps(json.loads((FIXTURES / "jobs.json").read_text())[4]))
+    run_cli("--user", uid, "track", "add", "--job-file", str(job_file))
+    rid = json.loads(capsys.readouterr().out)[0]["id"]
+    run_cli("--user", uid, "track", "list", "--json")
+    assert json.loads(capsys.readouterr().out)[0]["status"] == "new"
+    run_cli("--user", uid, "track", "update", rid, "--why", "ground-up healthcare", "--fit-score", "8.5")
+    row = json.loads(capsys.readouterr().out)
+    assert row["why_fit"] == "ground-up healthcare" and row["fit_score"] == "8.5"
+
+
+def test_empty_tracker_list_says_so(home, capsys):
+    uid = install_example("construction-pm")
+    run_cli("--user", uid, "track", "list")
+    assert "No jobs tracked yet" in capsys.readouterr().out
+
+
+def test_draft_check_catches_inflated_years_and_unearned_credentials():
+    prof = P.load(EXAMPLES / "construction-pm.yaml")            # 6 years; PMP in progress
+    issues = {i["type"] for i in check("I bring 9 years of experience and I am PMP certified.", prof)["issues"]}
+    assert {"years", "credential_status"} <= issues
+    assert check("I have 6 years of experience and I'm a PMP candidate.", prof)["ok"]
+
+
+def test_unknowns_reported_even_without_matching_criterion(mock_jobs):
+    prof = P.load(EXAMPLES / "construction-pm.yaml")            # restricts arrangements; no arrangement criterion
+    job = dict(mock_jobs["j05"], work_arrangement="unknown")
+    ev = evaluate_job(job, prof)
+    assert any("remote/onsite" in u for u in ev["unknowns"])
+    assert ev["weighted_score"] >= ev["rule_score"]
+
+
+
+# ---------- regressions found by the onboarding acceptance test ----------
+def test_cli_accepts_user_after_subcommand(home, capsys):
+    run_cli("init", "--user", "zed", "--name", "Zed Q")
+    assert paths.profile_path("zed").exists()
+
+
+def test_pay_floor_rules_use_normalized_pay(mock_jobs):
+    prof = P.load(EXAMPLES / "licensed-electrician.yaml")
+    prof["evaluation"]["hard_filters"].append({"field": "pay_max_annual", "op": "lt", "value": 60000, "reason": "floor"})
+    assert evaluate_job(mock_jobs["j11"], prof)["verdict"] != "excluded"    # $46/hr = ~$95,680/yr
+    assert evaluate_job(mock_jobs["j08"], prof)["excluded_because"]          # $25/hr = $52,000/yr
+
+
+def test_years_parse_takes_the_main_requirement():
+    assert jobs.parse_years("3+ years of experience required, with at least 2 years in management experience.") == 3
+
+
+def test_phone_extraction_keeps_area_code_parenthesis():
+    from jobsearch_agent.extract import contact_hints
+    assert contact_hints("Riley | (555) 014-7781 | x")["phone"] == "(555) 014-7781"
+
+
+def test_yaml_errors_are_reported_not_crashed(home, capsys):
+    uid = install_example("construction-pm")
+    paths.profile_path(uid).write_text("user: {id: sam\n  broken", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        run_cli("--user", uid, "profile", "validate")
+    out = json.loads(capsys.readouterr().out)
+    assert out["valid"] is False and "line" in out["errors"][0]
+
+
+def test_summary_lists_facts_for_confirmation():
+    md = P.summary_markdown(P.load(EXAMPLES / "new-grad-marketing.yaml"))
+    assert "✓ Grew Instagram followers 35%" in md and "? May have helped plan" in md

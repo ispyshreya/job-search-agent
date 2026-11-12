@@ -8,7 +8,7 @@ There are two scores, kept separate:
 1. **Get the posting.**
    - **Link:** open it and copy the full description. If you can't open it, say so and mark it `verified: false`.
    - **Pasted text:** use it, and mark it `verified: false` unless you can also open the live posting.
-2. **Normalize it** to JSON (`schemas/job.schema.json`). Then run `jsa evaluate --job-file <file>`.
+2. **Normalize it** to JSON (the engine's `schemas/job.schema.json`; the SKILL.md gives its full path) and save it under `<data>/materials/jobs/`. Then run `jsa evaluate --job-file <file>`. If the result shows `weighted_score` above 10, adjustments were clipped by the 10-point maximum. Say so if it matters.
 3. **If it's excluded,** report the reason in one line and stop. Exception: when the user explicitly asked about this specific job, also give a short read on it.
 4. **Requirements check against the profile.** For each must-have requirement in the posting, mark:
    - ✅ met (cite the profile fact or position)

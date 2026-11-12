@@ -20,5 +20,6 @@ environment_variables: # names only; set values in your shell or a .env file tha
   JSA_HOME: "data directory (default ~/.job-search-agent)"
   JSA_USER: "default user id when several exist"
   JSA_SKILLS_DIR: "where skills are installed (default ~/.claude/skills)"
+  JSA_ENGINE_ROOT: "path to the repository clone (only needed after a non-editable pip install)"
   # Example for a future paid job-data API adapter:
   # JSA_JOBDATA_API_KEY: "read by that adapter only; never stored in profiles"

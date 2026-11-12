@@ -31,7 +31,7 @@ Briefly, in 3–5 sentences:
 
 ## Step 2: Collect documents first
 - **Ask for documents before asking questions:** a resume or CV, a LinkedIn profile export (PDF or the data export), a past cover letter, a portfolio, or certifications. The user can attach files or give paths.
-- **Have them pick a short user id** (lowercase, e.g. their first name). Then run `jsa init --user <id> --name "<full name>"`.
+- **Have them pick a short user id** (lowercase, e.g. their first name). Then run `jsa --user <id> init --name "<full name>"`.
 - **Copy each document** into `{{JSA_HOME}}/users/<id>/documents/`.
 - **Extract the text.** Use `jsa extract <file> --sections` for .docx/.txt/.md/.html. For PDFs, read the file directly, or use `jsa extract` if pypdf is installed.
 - **Pull out** everything you can: contact, positions with dates, education, credentials, skills, quantified accomplishments, location.
@@ -64,9 +64,10 @@ Ask what to change. Iterate until they agree.
 - **Put anything unknown in `gaps`.** Mark `blocking: true` only for what the search can't run without, such as target titles.
 
 ## Step 6: Approval
-- **Show the summary:** run `jsa --user <id> profile summary` and show it.
-- **Ask:** "Does this look right? Anything to change before I activate your job search?"
-- **Apply edits,** re-validate, and re-show only the changed sections.
+- **Show the summary:** run `jsa --user <id> profile summary` and show it. It lists every accomplishment, marked ✓ (verified) or ? (unverified).
+- **Ask:** "Does this look right? Anything to change before I activate your job search?" Also ask them to confirm the accomplishments and credentials marked "?".
+- **Facts:** each one the user confirms → `verified: true`. Each one they correct → fix the text first. If they don't address a resume fact, ask once more ("Are these resume items accurate as written?") rather than leaving it unverified by default. Unverified facts can't be used in any draft.
+- **Apply edits,** re-validate, and re-show only the changed sections. Log each edit with `jsa --user <id> profile touch --change "<what changed>"`.
 - **On a clear approval,** run `jsa --user <id> profile approve`.
 
 Never approve on the user's behalf. An approval must be the user's explicit words in this conversation.

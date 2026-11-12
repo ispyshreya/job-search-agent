@@ -20,7 +20,7 @@ This is a map, not a script. Ask what this person needs, in this order, and skip
 - **Employed:** is the search confidential? This decides whether the agent may ever mention their current employer, and "may we contact your current employer" answers.
 - **Unemployed:** how urgent is it? This decides whether to favor speed or fit.
 - **Student or new graduate:** graduation date, internships, GPA (only if they want it used).
-- **Career changer:** what they're moving from and to, and what transfers.
+- **Career changer:** what they're moving from and to, and what transfers. Note the titles they're leaving; those postings get blocked or capped (see `profile-generation.md`).
 - **Returning after a gap:** how they want the gap framed (never invent a reason).
 - **Needs visa sponsorship:** this becomes a hard filter on postings that say "no sponsorship".
 

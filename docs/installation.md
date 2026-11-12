@@ -18,6 +18,8 @@ python -m pip install pypdf
 ```
 To check it worked: `python jsa.py --version` and `python jsa.py status`.
 
+> Use an **editable** install (`-e`) or run `python jsa.py` from the clone. The engine reads `schemas/`, `skills/`, `workflows/` and `onboarding/` from the repository folder, and a plain `pip install .` copies only the Python package. If you do a plain install anyway, set `JSA_ENGINE_ROOT` to the clone. Otherwise the CLI stops with a clear message.
+
 ## 3. Install the onboarding skill
 ```bash
 python jsa.py skill install-onboarding

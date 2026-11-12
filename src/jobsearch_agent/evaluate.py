@@ -104,7 +104,7 @@ def c_content(job, prof):
     score = max(0.0, min(1.0, 0.4 + 0.15 * min(len(pos), 4) - 0.2 * min(len(neg), 3)))
     parts = []
     if pos:
-        parts.append(f"wanted work: {', '.join(pos[:4])}")
+        parts.append(f"wanted work: {', '.join(pos[:8])}")
     if neg:
         parts.append(f"unwanted work: {', '.join(neg[:3])}")
     return score, "; ".join(parts) or "no preferred-work keywords found"
@@ -271,8 +271,20 @@ BUILTINS = {"title": c_title, "content": c_content, "location": c_location, "com
             "industry": c_industry}
 
 
+def _with_derived(job: dict) -> dict:
+    """Add period-normalized pay fields so rules can compare hourly and annual postings safely."""
+    j = dict(job)
+    for side in ("min", "max"):
+        v = job.get(f"pay_{side}")
+        annual = _annual(v, job.get("pay_period"))
+        j[f"pay_{side}_annual"] = annual
+        j[f"pay_{side}_hourly"] = None if annual is None else round(annual / 2080, 2)
+    return j
+
+
 def evaluate(job: dict, prof: dict) -> dict:
     ob, ev = prof["objectives"], prof["evaluation"]
+    job = _with_derived(job)
     excluded = []
     company = (job.get("company") or "").lower()
     for c in ob.get("companies_avoid", []):
@@ -304,7 +316,23 @@ def evaluate(job: dict, prof: dict) -> dict:
         acc += w * score_used
         breakdown.append({"criterion": label, "weight": w, "score": None if score is None else round(score, 2), "why": why})
 
+    # Facts the profile cares about but the posting doesn't state, even when no criterion scores them.
+    unknown_text = " ".join(unknowns).lower()
+    checks = [
+        ("pay", ob.get("compensation", {}).get("base_min") is not None and job.get("pay_max") is None and job.get("pay_min") is None,
+         "pay: not posted"),
+        ("years", bool(ob.get("seniority")) and job.get("years_required") is None, "years required: not stated"),
+        ("remote", set(ob.get("work_arrangements") or ["remote", "hybrid", "onsite"]) != {"remote", "hybrid", "onsite"}
+         and job.get("work_arrangement") in (None, "unknown"), "remote/onsite: not stated"),
+        ("travel", (ob.get("travel") or {}).get("max_percent") is not None and job.get("travel_percent") is None,
+         "travel: not stated"),
+    ]
+    for key, missing, text in checks:
+        if missing and key not in unknown_text:
+            unknowns.append(text)
+
     raw = 10 * acc / total_w if total_w else 0.0
+    weighted = raw
     notes = []
     for adj in ev.get("adjustments", []):
         if rule_matches(adj, job):
@@ -314,7 +342,9 @@ def evaluate(job: dict, prof: dict) -> dict:
         if rule_matches(cap, job) and raw > cap["max_score"]:
             raw = cap["max_score"]
             notes.append(f"capped at {cap['max_score']:g}: {_rule_text(cap)}")
-    score = round(max(0.0, min(10.0, raw)), 1)
+    if raw > 10:
+        notes.append(f"clipped from {raw:.1f} to the 10-point maximum")
+    score = float(round(max(0.0, min(10.0, float(raw))), 1))
 
     if excluded:
         verdict = "excluded"
@@ -325,6 +355,6 @@ def evaluate(job: dict, prof: dict) -> dict:
     else:
         verdict = "weak"
     return {"title": job.get("title"), "company": job.get("company"), "url": job.get("url"),
-            "rule_score": score, "verdict": verdict, "excluded_because": excluded,
+            "rule_score": score, "weighted_score": round(weighted, 2), "verdict": verdict, "excluded_because": excluded,
             "breakdown": breakdown, "adjustments_and_caps": notes, "unknowns": unknowns,
             "verified": bool(job.get("verified"))}

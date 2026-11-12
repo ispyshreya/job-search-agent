@@ -12,6 +12,8 @@ The agent can run unattended searches and checks when your Claude environment su
 | `inbox-check` | Reads job email **read-only** and updates tracker statuses (interview, rejection, confirmation) | An email connector (e.g. Gmail) authorized in your Claude app |
 | `weekly-report` | Saves a pipeline report with a recommended focus | Engine |
 
+Task names describe the job, not the cadence. Any task can be scheduled at any interval; for example, `daily-search` can run weekly.
+
 ## Setting one up
 1. Generate the prompt:
    ```bash
