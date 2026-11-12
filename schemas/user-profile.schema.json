@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/job-search-agent/schemas/user-profile.schema.json",
+  "title": "Job Search Agent user profile",
+  "description": "Everything the agent needs to run one person's job search. Created by the onboarding interview; editable by hand.",
+  "type": "object",
+  "required": ["schema_version", "profile_status", "user", "background", "objectives", "evaluation", "search", "application", "permissions"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "profile_status": {"enum": ["draft", "approved"], "description": "Only approved profiles drive searches or skill generation."},
+    "approved_at": {"type": ["string", "null"], "description": "ISO date/time the user approved this version."},
+
+    "user": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "description": "Short slug; used for directory and skill names."},
+        "name": {"type": "string", "minLength": 1},
+        "preferred_name": {"type": "string"},
+        "location": {"$ref": "#/$defs/place"},
+        "contact": {
+          "type": "object",
+          "description": "Used only to prefill forms, and only with approval.",
+          "additionalProperties": false,
+          "properties": {
+            "email": {"type": "string"},
+            "phone": {"type": "string"},
+            "linkedin": {"type": "string"},
+            "portfolio": {"type": "string"},
+            "mailing_address": {"type": "string"}
+          }
+        },
+        "work_authorization": {"type": "string", "description": "e.g. 'US citizen', 'EU work permit', 'needs sponsorship'"},
+        "employment_status": {"enum": ["employed", "unemployed", "student", "self-employed", "contract", "other"]},
+        "availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "earliest_start": {"type": "string"},
+            "notice_period": {"type": "string"},
+            "timeline_notes": {"type": "string"}
+          }
+        }
+      }
+    },
+
+    "background": {
+      "type": "object",
+      "required": ["summary"],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {"type": "string"},
+        "years_experience": {"type": ["number", "null"], "minimum": 0},
+        "education": {"type": "array", "items": {
+          "type": "object", "required": ["institution"], "additionalProperties": false,
+          "properties": {
+            "degree": {"type": "string"}, "field": {"type": "string"}, "institution": {"type": "string"},
+            "year": {"type": ["string", "integer", "null"]},
+            "status": {"enum": ["completed", "in_progress", "incomplete"]},
+            "verified": {"type": "boolean"}
+          }}},
+        "certifications": {"type": "array", "items": {"$ref": "#/$defs/credential"}},
+        "licenses": {"type": "array", "items": {"$ref": "#/$defs/credential"}},
+        "skills": {
+          "type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}},
+          "description": "Free-form groups, e.g. core, tools, domain, languages."
+        },
+        "positions": {"type": "array", "items": {
+          "type": "object", "required": ["title", "employer"], "additionalProperties": false,
+          "properties": {
+            "title": {"type": "string"}, "employer": {"type": "string"},
+            "start": {"type": ["string", "null"]}, "end": {"type": ["string", "null"]},
+            "location": {"type": "string"}, "summary": {"type": "string"},
+            "fact_ids": {"type": "array", "items": {"type": "string"}}
+          }}},
+        "facts": {
+          "type": "array",
+          "description": "Fact ledger: the only accomplishments drafts may claim.",
+          "items": {
+            "type": "object", "required": ["id", "text", "source", "verified"], "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string"},
+              "text": {"type": "string"},
+              "source": {"enum": ["resume", "user", "linkedin", "document", "inferred"]},
+              "verified": {"type": "boolean", "description": "True only if the user stated or confirmed it."}
+            }
+          }
+        },
+        "documents": {"type": "array", "items": {
+          "type": "object", "required": ["type", "path"], "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["resume", "cv", "linkedin_export", "cover_letter", "portfolio", "other"]},
+            "path": {"type": "string"}, "parsed_on": {"type": "string"}, "notes": {"type": "string"}
+          }}}
+      }
+    },
+
+    "objectives": {
+      "type": "object",
+      "required": ["summary", "target_titles"],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {"type": "string"},
+        "target_titles": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "title_keywords_exclude": {"type": "array", "items": {"type": "string"}},
+        "target_industries": {"type": "array", "items": {"type": "string"}},
+        "industries_avoid": {"type": "array", "items": {"type": "string"}},
+        "content_keywords": {
+          "type": "object", "additionalProperties": false,
+          "description": "Words in a job description that signal the kind of work wanted / not wanted.",
+          "properties": {
+            "prefer": {"type": "array", "items": {"type": "string"}},
+            "avoid": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "seniority": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "levels": {"type": "array", "items": {"enum": ["intern", "entry", "associate", "mid", "senior", "lead", "manager", "director", "vp", "executive"]}},
+            "max_years_required": {"type": ["number", "null"], "description": "Postings asking more than this are a stretch."},
+            "stretch_years": {"type": ["number", "null"], "description": "Extra years tolerated as a stretch before a posting is skipped."},
+            "min_years_required": {"type": ["number", "null"], "description": "Postings asking fewer are too junior (optional)."}
+          }
+        },
+        "employment_types": {"type": "array", "items": {"enum": ["full_time", "part_time", "contract", "temporary", "internship", "freelance"]}},
+        "work_arrangements": {"type": "array", "items": {"enum": ["remote", "hybrid", "onsite"]}},
+        "locations": {"type": "array", "items": {
+          "type": "object", "required": ["name"], "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string", "description": "City, region, country, or 'Remote'."},
+            "aliases": {"type": "array", "items": {"type": "string"}, "description": "Other strings that mean this place (suburbs, abbreviations)."},
+            "priority": {"enum": ["primary", "secondary", "acceptable"]},
+            "max_commute_minutes": {"type": ["integer", "null"]},
+            "remote_scope": {"type": "string", "description": "For Remote: e.g. 'US', 'EU', 'worldwide'"}
+          }}},
+        "relocation": {
+          "type": "object", "additionalProperties": false,
+          "properties": {"willing": {"type": "boolean"}, "conditions": {"type": "string"}}
+        },
+        "compensation": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "currency": {"type": "string", "default": "USD"},
+            "period": {"enum": ["year", "hour", "day", "month"], "default": "year"},
+            "base_min": {"type": ["number", "null"], "description": "Walk-away floor."},
+            "base_target": {"type": ["number", "null"]},
+            "variable_ok": {"type": "boolean"},
+            "notes": {"type": "string"},
+            "location_overrides": {"type": "array", "items": {
+              "type": "object", "required": ["location"], "additionalProperties": false,
+              "properties": {"location": {"type": "string"}, "base_min": {"type": ["number", "null"]}, "base_target": {"type": ["number", "null"]}}
+            }}
+          }
+        },
+        "companies_target": {"type": "array", "items": {"type": "string"}},
+        "companies_avoid": {"type": "array", "items": {"type": "string"}},
+        "company_size_preference": {"type": "array", "items": {"enum": ["startup", "small", "mid", "large", "enterprise", "public_sector", "nonprofit", "any"]}},
+        "travel": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "max_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+            "preference": {"enum": ["avoid", "neutral", "seek"]}
+          }
+        },
+        "private_goals": {"type": "string", "description": "Internal planning only. Never shown to employers."}
+      }
+    },
+
+    "evaluation": {
+      "type": "object",
+      "required": ["criteria"],
+      "additionalProperties": false,
+      "properties": {
+        "recommend_threshold": {"type": "number", "minimum": 0, "maximum": 10, "default": 6},
+        "strong_match_threshold": {"type": "number", "minimum": 0, "maximum": 10, "default": 8},
+        "hard_filters": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
+        "criteria": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "required": ["id", "weight"], "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string", "description": "Built-in: title, content, location, compensation, seniority, company, travel, arrangement, industry. Anything else is a custom keyword criterion."},
+              "label": {"type": "string"},
+              "weight": {"type": "number", "minimum": 0},
+              "description": {"type": "string"},
+              "positive_signals": {"type": "array", "items": {"type": "string"}},
+              "negative_signals": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "caps": {"type": "array", "items": {
+          "allOf": [{"$ref": "#/$defs/rule"}],
+          "required": ["max_score"]
+        }},
+        "adjustments": {"type": "array", "items": {
+          "allOf": [{"$ref": "#/$defs/rule"}],
+          "required": ["points"]
+        }}
+      }
+    },
+
+    "search": {
+      "type": "object",
+      "required": ["sources"],
+      "additionalProperties": false,
+      "properties": {
+        "queries": {"type": "array", "items": {"type": "string"}},
+        "recency_days": {"type": ["integer", "null"], "minimum": 1},
+        "sources": {"type": "array", "items": {
+          "type": "object", "required": ["type"], "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["greenhouse", "lever", "ashby", "smartrecruiters", "career_page", "job_board", "web_search", "manual"]},
+            "id": {"type": "string", "description": "Board token / org slug for ATS sources."},
+            "name": {"type": "string"},
+            "url": {"type": "string"},
+            "notes": {"type": "string"},
+            "enabled": {"type": "boolean", "default": true}
+          }
+        }},
+        "job_boards": {"type": "array", "items": {"enum": ["linkedin", "indeed", "glassdoor", "ziprecruiter", "wellfound", "usajobs", "dice", "builtin", "idealist", "handshake"]},
+          "description": "Boards for which click-through search links are generated. The agent never scrapes or automates LinkedIn."},
+        "frequency": {"enum": ["on_demand", "daily", "weekdays", "weekly"]}
+      }
+    },
+
+    "application": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resume": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "master_path": {"type": "string"},
+            "format": {"enum": ["docx", "pdf", "markdown", "google_doc", "other"]},
+            "tailoring": {"enum": ["none", "light", "moderate", "full"], "description": "light = reorder/emphasize; moderate = rewrite summary + bullets; full = new version per job"},
+            "max_pages": {"type": ["integer", "null"]},
+            "style_notes": {"type": "string"}
+          }
+        },
+        "cover_letter": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "when": {"enum": ["never", "when_required", "strong_matches", "always"]},
+            "length_words": {"type": ["integer", "null"]},
+            "tone": {"type": "string"}
+          }
+        },
+        "writing_style": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "voice": {"type": "string"},
+            "do": {"type": "array", "items": {"type": "string"}},
+            "avoid": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "private_topics": {"type": "array", "items": {"type": "string"}, "description": "Never mention these in employer-facing text."},
+        "people_to_avoid": {"type": "array", "items": {"type": "string"}, "description": "Never suggest contacting these people or networks."},
+        "standard_answers": {"type": "array", "items": {
+          "type": "object", "required": ["question", "answer"], "additionalProperties": false,
+          "properties": {"question": {"type": "string"}, "answer": {"type": "string"}, "approved": {"type": "boolean"}}
+        }},
+        "demographic_questions": {"enum": ["decline", "ask_each_time", "use_standard_answers"]},
+        "followup": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "days_after_apply": {"type": "integer", "minimum": 1},
+            "days_after_interview": {"type": "integer", "minimum": 1},
+            "max_followups": {"type": "integer", "minimum": 0}
+          }
+        },
+        "interview_prep": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "depth": {"enum": ["brief", "standard", "deep"]},
+            "include": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    },
+
+    "permissions": {
+      "type": "object",
+      "required": ["require_approval"],
+      "additionalProperties": false,
+      "properties": {
+        "may_fill_forms": {"type": "boolean", "description": "Prefill application forms in the browser (never submit)."},
+        "may_use_browser": {"type": "boolean"},
+        "may_read_email": {"type": "boolean"},
+        "require_approval": {
+          "type": "array",
+          "items": {"type": "string"},
+          "allOf": [
+            {"contains": {"const": "submit_application"}},
+            {"contains": {"const": "send_message"}},
+            {"contains": {"const": "contact_person"}},
+            {"contains": {"const": "share_personal_data"}},
+            {"contains": {"const": "accept_offer"}},
+            {"contains": {"const": "make_commitment"}}
+          ],
+          "description": "Locked: these six must always be present."
+        }
+      }
+    },
+
+    "automation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schedules": {"type": "array", "items": {
+          "type": "object", "required": ["task"], "additionalProperties": false,
+          "properties": {
+            "task": {"enum": ["daily-search", "career-page-watch", "followup-check", "deadline-check", "inbox-check", "weekly-report"]},
+            "when": {"type": "string", "description": "Human-readable, e.g. 'weekdays 8am'."},
+            "enabled": {"type": "boolean"}
+          }
+        }},
+        "notify": {"enum": ["only_on_change", "always", "never"]},
+        "integrations": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "email": {"enum": ["none", "gmail_connector", "outlook_connector", "other"]},
+            "calendar": {"enum": ["none", "google_calendar", "outlook", "other"]},
+            "browser": {"enum": ["none", "claude_in_chrome", "builtin_browser"]},
+            "documents": {"enum": ["markdown", "docx", "google_docs"]}
+          }
+        }
+      }
+    },
+
+    "extra_tracker_fields": {
+      "type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "description": "Industry-specific columns to track (e.g. clearance, license_required, shift)."
+    },
+    "gaps": {"type": "array", "items": {
+      "type": "object", "required": ["field", "note"], "additionalProperties": false,
+      "properties": {"field": {"type": "string"}, "note": {"type": "string"}, "blocking": {"type": "boolean"}}
+    }},
+    "changelog": {"type": "array", "items": {
+      "type": "object", "required": ["date", "change"], "additionalProperties": false,
+      "properties": {"date": {"type": "string"}, "change": {"type": "string"}}
+    }}
+  },
+
+  "$defs": {
+    "place": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"city": {"type": "string"}, "region": {"type": "string"}, "country": {"type": "string"}}
+    },
+    "credential": {
+      "type": "object", "required": ["name"], "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"}, "issuer": {"type": "string"}, "year": {"type": ["string", "integer", "null"]},
+        "status": {"enum": ["active", "in_progress", "expired", "planned"]}, "verified": {"type": "boolean"}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": ["field", "op"],
+      "properties": {
+        "id": {"type": "string"},
+        "field": {"type": "string", "description": "Job field: title, company, location, description, pay_max, pay_min, years_required, travel_percent, company_size, work_arrangement, employment_type, or any extra field."},
+        "op": {"enum": ["contains_any", "not_contains_any", "equals", "in", "not_in", "lt", "lte", "gt", "gte", "missing"]},
+        "value": {},
+        "max_score": {"type": "number"},
+        "points": {"type": "number"},
+        "reason": {"type": "string"}
+      }
+    }
+  }
+}

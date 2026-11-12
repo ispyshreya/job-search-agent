@@ -1,0 +1,95 @@
+# Hypothetical: construction professional targeting commercial project-management roles.
+schema_version: 1
+profile_status: approved
+approved_at: "2026-03-02T09:00:00"
+user:
+  id: sam
+  name: Sam Okafor
+  location: {city: Fort Worth, region: TX, country: US}
+  work_authorization: US permanent resident
+  employment_status: employed
+background:
+  summary: Assistant project manager with 6 years in commercial construction, from field engineer to APM on ground-up office and healthcare projects.
+  years_experience: 6
+  education:
+    - {degree: BS, field: Construction Management, institution: Texas A&M University, year: 2020, status: completed, verified: true}
+  certifications:
+    - {name: OSHA 30, issuer: OSHA, year: 2021, status: active, verified: true}
+    - {name: PMP, issuer: PMI, status: in_progress, verified: true}
+  skills:
+    core: [scheduling, cost control, subcontractor management, rfis and submittals]
+    tools: [procore, primavera p6, bluebeam]
+  positions:
+    - {title: Assistant Project Manager, employer: Lonestar Builders, start: "2023-01", end: null, fact_ids: [f1, f2]}
+    - {title: Field Engineer, employer: Lonestar Builders, start: "2020-06", end: "2022-12", fact_ids: [f3]}
+  facts:
+    - {id: f1, text: "Co-managed a $42M ground-up medical office building delivered 3 weeks early", source: resume, verified: true}
+    - {id: f2, text: "Managed 18 subcontractors and the RFI/submittal log on a $28M office project", source: resume, verified: true}
+    - {id: f3, text: "Ran daily field coordination on a 6-story parking structure", source: user, verified: true}
+objectives:
+  summary: Step up to Project Manager on commercial ground-up projects in DFW; no residential remodels.
+  target_titles: [Project Manager, Construction Project Manager, Senior Assistant Project Manager]
+  title_keywords_exclude: [residential, software, it project]
+  target_industries: [commercial construction, healthcare construction, general contractor]
+  content_keywords:
+    prefer: [ground-up, commercial, general contractor, procore, subcontractors, budget]
+    avoid: [residential remodel, sales quota]
+  seniority: {levels: [mid, senior, manager], max_years_required: 7, stretch_years: 2}
+  employment_types: [full_time]
+  work_arrangements: [onsite, hybrid]
+  locations:
+    - {name: Dallas, aliases: [Fort Worth, Arlington, Irving, Plano, Frisco, DFW], priority: primary, max_commute_minutes: 50}
+    - {name: Austin, priority: acceptable}
+  relocation: {willing: false}
+  compensation:
+    currency: USD
+    period: year
+    base_min: 105000
+    base_target: 130000
+    variable_ok: true
+  company_size_preference: [mid, large]
+  travel: {max_percent: 30, preference: neutral}
+evaluation:
+  recommend_threshold: 6
+  strong_match_threshold: 7.5
+  hard_filters: []
+  criteria:
+    - {id: title, weight: 3}
+    - {id: location, weight: 3}
+    - {id: content, weight: 2}
+    - {id: compensation, weight: 2}
+    - {id: seniority, weight: 2}
+    - {id: travel, weight: 1}
+    - {id: project_scale, label: Project scale/type, weight: 2, positive_signals: [ground-up, design-build, healthcare, "$50m", "$100m", hospital], negative_signals: [remodel, residential, handyman]}
+  caps:
+    - {field: location, op: not_contains_any, value: [Dallas, Fort Worth, Arlington, Irving, Plano, Frisco, DFW], max_score: 6, reason: "outside DFW"}
+  adjustments:
+    - {field: description, op: contains_any, value: ["truck allowance", "vehicle allowance"], points: 0.5, reason: "vehicle allowance"}
+search:
+  queries: [commercial construction project manager, general contractor project manager]
+  recency_days: 14
+  sources:
+    - {type: career_page, name: Example GC, url: "https://example-gc.com/careers"}
+  job_boards: [indeed, linkedin, ziprecruiter]
+  frequency: weekly
+application:
+  resume: {master_path: documents/resume.docx, format: docx, tailoring: light, max_pages: 2}
+  cover_letter: {when: strong_matches, length_words: 180, tone: straightforward}
+  writing_style: {voice: practical, avoid: [jargon]}
+  demographic_questions: decline
+  followup: {days_after_apply: 7, days_after_interview: 2, max_followups: 2}
+  interview_prep: {depth: standard}
+permissions:
+  may_fill_forms: false
+  may_use_browser: true
+  may_read_email: false
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]
+automation:
+  schedules:
+    - {task: weekly-report, when: "Sundays 6pm", enabled: true}
+  notify: always
+  integrations: {email: none, calendar: none, browser: none, documents: docx}
+extra_tracker_fields: [vehicle_allowance]
+gaps: []
+changelog:
+  - {date: "2026-03-02", change: Initial profile from onboarding}

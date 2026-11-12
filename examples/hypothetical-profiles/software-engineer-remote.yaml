@@ -1,0 +1,97 @@
+# Hypothetical: experienced backend engineer who only wants remote roles.
+schema_version: 1
+profile_status: approved
+approved_at: "2026-01-15T10:00:00"
+user:
+  id: alex
+  name: Alex Rivera
+  location: {city: Columbus, region: OH, country: US}
+  work_authorization: US citizen
+  employment_status: employed
+  availability: {notice_period: 2 weeks}
+background:
+  summary: Backend engineer with 8 years building Python and Go services on Kubernetes for fintech and logistics companies.
+  years_experience: 8
+  education:
+    - {degree: BS, field: Computer Science, institution: Ohio State University, year: 2017, status: completed, verified: true}
+  certifications:
+    - {name: AWS Certified Solutions Architect - Associate, issuer: AWS, year: 2022, status: active, verified: true}
+  skills:
+    core: [python, go, distributed systems, api design]
+    tools: [kubernetes, postgres, kafka, terraform]
+  positions:
+    - {title: Senior Software Engineer, employer: Ledgerline, start: "2021-03", end: null, fact_ids: [f1, f2]}
+    - {title: Software Engineer, employer: Shipwise, start: "2017-07", end: "2021-02", fact_ids: [f3]}
+  facts:
+    - {id: f1, text: "Cut payment API p99 latency from 900ms to 120ms by redesigning the caching layer", source: resume, verified: true}
+    - {id: f2, text: "Led migration of 40 services to Kubernetes with zero customer-facing downtime", source: resume, verified: true}
+    - {id: f3, text: "Built the route-optimization service handling 2 million requests per day", source: resume, verified: true}
+  documents:
+    - {type: resume, path: documents/resume.docx}
+objectives:
+  summary: Senior or staff backend role, fully remote in the US, at a product company with sane on-call.
+  target_titles: [Senior Backend Engineer, Senior Software Engineer, Staff Software Engineer, Platform Engineer]
+  title_keywords_exclude: [frontend, intern, manager]
+  target_industries: [fintech, logistics, developer tools, saas]
+  industries_avoid: [crypto, gambling]
+  content_keywords:
+    prefer: [python, go, kubernetes, distributed systems, backend, api]
+    avoid: [on-call 24/7, php]
+  seniority: {levels: [senior, lead], max_years_required: 10, stretch_years: 2}
+  employment_types: [full_time]
+  work_arrangements: [remote]
+  locations:
+    - {name: Remote, priority: primary, remote_scope: US}
+  relocation: {willing: false}
+  compensation: {currency: USD, period: year, base_min: 170000, base_target: 200000, variable_ok: true}
+  company_size_preference: [mid, large]
+  travel: {max_percent: 10, preference: avoid}
+evaluation:
+  recommend_threshold: 6
+  strong_match_threshold: 8
+  hard_filters:
+    - {field: work_arrangement, op: in, value: [onsite, hybrid], reason: "not remote"}
+  criteria:
+    - {id: title, weight: 3}
+    - {id: arrangement, weight: 3}
+    - {id: compensation, weight: 3}
+    - {id: content, weight: 2}
+    - {id: seniority, weight: 2}
+    - {id: industry, weight: 1}
+    - {id: stack, label: Tech stack, weight: 2, positive_signals: [python, golang, " go ", kubernetes, postgres], negative_signals: [php, cobol]}
+  caps: []
+  adjustments:
+    - {field: description, op: contains_any, value: ["4-day work week", "no on-call"], points: 0.5, reason: "humane schedule"}
+search:
+  queries: [senior backend engineer remote, staff software engineer python remote]
+  recency_days: 7
+  sources:
+    - {type: greenhouse, id: exampleco, name: ExampleCo}
+    - {type: career_page, name: Big Logistics Co, url: "https://careers.example.com"}
+  job_boards: [linkedin, builtin, wellfound]
+  frequency: weekdays
+application:
+  resume: {master_path: documents/resume.docx, format: docx, tailoring: light, max_pages: 2}
+  cover_letter: {when: when_required, length_words: 200, tone: direct}
+  writing_style: {voice: plain and technical, avoid: [buzzwords, exclamation points]}
+  standard_answers:
+    - {question: "Do you require sponsorship?", answer: "No", approved: true}
+    - {question: "Willing to relocate?", answer: "No, remote only", approved: true}
+  demographic_questions: decline
+  followup: {days_after_apply: 10, days_after_interview: 3, max_followups: 1}
+  interview_prep: {depth: standard, include: [system design topics, salary benchmark]}
+permissions:
+  may_fill_forms: true
+  may_use_browser: true
+  may_read_email: false
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]
+automation:
+  schedules:
+    - {task: daily-search, when: "weekdays 8am", enabled: true}
+    - {task: weekly-report, when: "Mondays 9am", enabled: true}
+  notify: only_on_change
+  integrations: {email: none, calendar: none, browser: claude_in_chrome, documents: docx}
+extra_tracker_fields: []
+gaps: []
+changelog:
+  - {date: "2026-01-15", change: Initial profile from onboarding}

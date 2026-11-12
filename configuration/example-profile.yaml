@@ -1,0 +1,125 @@
+# Annotated example profile. The onboarding interview writes a file like this to
+# ~/.job-search-agent/users/<id>/profile.yaml. Every field is explained inline.
+# Validate with:  python jsa.py --user <id> profile validate
+
+schema_version: 1
+profile_status: draft            # draft | approved. Only approved profiles drive searches.
+approved_at: null                # set by `jsa profile approve`
+
+user:
+  id: taylor                     # lowercase slug: folder + skill name
+  name: Taylor Example
+  preferred_name: Taylor
+  location: {city: Portland, region: OR, country: US}
+  contact:                       # only used to prefill forms, with your approval
+    email: taylor@example.com
+    linkedin: https://www.linkedin.com/in/taylor-example
+  work_authorization: US citizen
+  employment_status: employed    # employed | unemployed | student | self-employed | contract | other
+  availability: {earliest_start: "2026-09-01", notice_period: 2 weeks}
+
+background:
+  summary: Customer success manager with 6 years in B2B software, moving toward account management.
+  years_experience: 6
+  education:
+    - {degree: BA, field: Communications, institution: Example University, year: 2019, status: completed, verified: true}
+  certifications: []
+  licenses: []
+  skills:                        # free-form groups
+    core: [account management, onboarding, renewals]
+    tools: [salesforce, gainsight]
+  positions:
+    - {title: Customer Success Manager, employer: Cloudly, start: "2021-01", end: null, fact_ids: [f1]}
+  facts:                         # the ONLY accomplishments drafts may claim
+    - {id: f1, text: "Kept gross retention at 96% across a $3M book of 40 accounts", source: resume, verified: true}
+    # source: resume | user | linkedin | document | inferred; verified=false means "assumption, ask first"
+  documents:
+    - {type: resume, path: documents/resume.docx}
+
+objectives:
+  summary: Account manager or senior CSM at a mid-size SaaS company, remote or Portland hybrid.
+  target_titles: [Account Manager, Senior Customer Success Manager, Account Executive - Expansion]
+  title_keywords_exclude: [intern, director, sdr]          # auto-skip titles with these words
+  target_industries: [saas, b2b software]
+  industries_avoid: [gambling]                             # auto-skip postings naming these
+  content_keywords:                                        # signals of the work you want / don't want
+    prefer: [renewals, expansion, customer relationships, upsell]
+    avoid: [cold calling, 100% commission]
+  seniority: {levels: [mid, senior], max_years_required: 7, stretch_years: 2}
+  employment_types: [full_time]
+  work_arrangements: [remote, hybrid]
+  locations:
+    - {name: Portland, aliases: [Beaverton, Lake Oswego, "Portland, OR"], priority: primary, max_commute_minutes: 40}
+    - {name: Remote, priority: primary, remote_scope: US}
+  relocation: {willing: false}
+  compensation:
+    currency: USD
+    period: year                 # year | hour | day | month
+    base_min: 85000              # walk-away floor
+    base_target: 105000
+    variable_ok: true
+    location_overrides:          # higher floor for a pricier city
+      - {location: San Francisco, base_min: 115000, base_target: 135000}
+  companies_target: [Example Analytics]
+  companies_avoid: [Cloudly]     # e.g. current employer
+  company_size_preference: [mid, large]
+  travel: {max_percent: 25, preference: neutral}   # avoid | neutral | seek
+  private_goals: ""              # internal only; never shown to employers
+
+evaluation:
+  recommend_threshold: 6
+  strong_match_threshold: 8
+  hard_filters:                  # each rule describes a DISQUALIFYING condition
+    - {field: description, op: contains_any, value: ["100% commission", "commission only"], reason: "commission-only"}
+  criteria:                      # weights are relative; built-ins + custom keyword criteria
+    - {id: title, weight: 3}
+    - {id: compensation, weight: 3}
+    - {id: arrangement, weight: 2}
+    - {id: location, weight: 2}
+    - {id: content, weight: 2}
+    - {id: seniority, weight: 1}
+    - {id: product_fit, label: Product I believe in, weight: 1, positive_signals: [analytics, data platform], negative_signals: [adtech]}
+  caps:
+    - {field: company_size, op: equals, value: startup, max_score: 7, reason: "early startups: max 7"}
+  adjustments:
+    - {field: description, op: contains_any, value: ["4-day week"], points: 0.5, reason: "4-day week"}
+
+search:
+  queries: [account manager saas remote, senior customer success manager]
+  recency_days: 14
+  sources:
+    - {type: greenhouse, id: exampleanalytics, name: Example Analytics}   # boards.greenhouse.io/<id>
+    - {type: career_page, name: Big SaaS Co, url: "https://careers.example.com"}
+  job_boards: [linkedin, indeed]  # click-through links only; never scraped
+  frequency: weekdays
+
+application:
+  resume: {master_path: documents/resume.docx, format: docx, tailoring: light, max_pages: 2}
+  cover_letter: {when: strong_matches, length_words: 220, tone: warm and direct}
+  writing_style: {voice: "plain, warm, specific", avoid: [buzzwords, "rockstar"]}
+  private_topics: []
+  people_to_avoid: []
+  standard_answers:
+    - {question: "Do you require visa sponsorship?", answer: "No", approved: true}
+    - {question: "May we contact your current employer?", answer: "No", approved: true}
+  demographic_questions: decline        # decline | ask_each_time | use_standard_answers
+  followup: {days_after_apply: 7, days_after_interview: 2, max_followups: 2}
+  interview_prep: {depth: standard, include: [salary benchmark]}
+
+permissions:
+  may_fill_forms: false
+  may_use_browser: true
+  may_read_email: false
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]   # locked
+
+automation:
+  schedules:
+    - {task: daily-search, when: "weekdays 8am", enabled: true}
+  notify: only_on_change        # only_on_change | always | never
+  integrations: {email: none, calendar: none, browser: builtin_browser, documents: docx}
+
+extra_tracker_fields: [quota]   # industry-specific tracker columns
+
+gaps: []                        # e.g. {field: ..., note: ..., blocking: false}
+changelog:
+  - {date: "2026-08-01", change: Initial profile from onboarding}

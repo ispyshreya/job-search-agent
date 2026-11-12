@@ -1,0 +1,392 @@
+"""`jsa`: the Job Search Agent command line. Claude skills call this; people can too."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import __version__, paths
+
+
+def _out(obj) -> None:
+    print(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
+
+
+def _load_profile(user: str, require_approved: bool = False) -> dict:
+    from . import profile as P
+    path = paths.profile_path(user)
+    if not path.exists():
+        raise SystemExit(f"No profile at {path}. Run onboarding first.")
+    prof = P.load(path)
+    if require_approved and prof.get("profile_status") != "approved":
+        raise SystemExit("Profile is still a draft. Finish onboarding and run `jsa profile approve` first.")
+    return prof
+
+
+def _tracker(user: str, prof: dict):
+    from .tracker import Tracker
+    return Tracker(paths.tracker_path(user), prof.get("extra_tracker_fields"))
+
+
+def _read_jobs(args) -> list[dict]:
+    from . import jobs
+    raw = sys.stdin.read() if args.job_file == "-" else Path(args.job_file).read_text(encoding="utf-8")
+    data = json.loads(raw)
+    items = data if isinstance(data, list) else [data]
+    return [jobs.normalize(j, j.get("source", "manual")) for j in items]
+
+
+# ---------------- commands ----------------
+
+def cmd_status(args):
+    from . import profile as P, skillgen
+    users = paths.list_users()
+    info = {"engine_version": __version__, "engine_root": str(paths.ENGINE_ROOT), "data_home": str(paths.data_home()),
+            "users": [], "onboarding_required": not users}
+    skills = skillgen.installed_skills()
+    for u in users:
+        prof = P.load(paths.profile_path(u))
+        info["users"].append({
+            "id": u, "name": prof["user"]["name"], "profile_status": prof.get("profile_status"),
+            "validation_errors": P.validate(prof),
+            "blocking_gaps": [g["field"] for g in prof.get("gaps", []) if g.get("blocking")],
+            "skills": [s["skill_name"] for s in skills if s.get("user_id") == u],
+        })
+    info["onboarding_skill_installed"] = any(s.get("kind") == "onboarding" for s in skills)
+    _out(info)
+
+
+def cmd_init(args):
+    from . import profile as P
+    path = paths.profile_path(args.user)
+    if path.exists() and not args.force:
+        raise SystemExit(f"{path} already exists. Use `jsa profile ...` to update it, or --force to start over.")
+    P.save(P.new_skeleton(args.user, args.name), path)
+    for sub in ("materials", "reports", "documents"):
+        (path.parent / sub).mkdir(parents=True, exist_ok=True)
+    print(f"Created draft profile: {path}")
+
+
+def cmd_profile(args):
+    from . import profile as P
+    user = paths.resolve_user(args.user)
+    path = paths.profile_path(user)
+    if args.action == "path":
+        print(path); return
+    if args.action == "approve":
+        try:
+            P.approve(path)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        print(f"Approved {path}"); return
+    if args.action == "touch":
+        P.mark_changed(path, args.change or "Profile edited")
+        print("Recorded change; profile is back to draft until re-approved."); return
+    prof = P.load(path)
+    if args.action == "validate":
+        errs = P.validate(prof)
+        _out({"valid": not errs, "errors": errs})
+        if errs:
+            sys.exit(1)
+    elif args.action == "show":
+        _out(prof)
+    elif args.action == "summary":
+        print(P.summary_markdown(prof))
+
+
+def cmd_extract(args):
+    from . import extract
+    text = extract.extract_text(args.file)
+    if args.sections:
+        _out({"contact": extract.contact_hints(text), "sections": extract.sections(text)})
+    else:
+        print(text)
+
+
+def cmd_evaluate(args):
+    from .evaluate import evaluate
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user)
+    results = [evaluate(j, prof) for j in _read_jobs(args)]
+    _out(results if len(results) > 1 else results[0])
+
+
+def cmd_discover(args):
+    from . import discover
+    from .evaluate import evaluate
+    from .tracker import log_history
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user, require_approved=True)
+    sources = prof["search"]["sources"]
+    if args.source:
+        sources = []
+        for s in args.source:
+            typ, _, sid = s.partition(":")
+            sources.append({"type": typ, "id": sid})
+    tracker = _tracker(user, prof)
+    days = args.days or prof["search"].get("recency_days")
+    results, errors, seen, dupes = [], [], 0, 0
+    for src in sources:
+        if not src.get("enabled", True) or src["type"] not in discover.ADAPTERS:
+            continue
+        found, err = discover.fetch_source(src)
+        if err:
+            errors.append(err)
+        for job in found:
+            seen += 1
+            if not discover.recent(job, days):
+                continue
+            ev = evaluate(job, prof)
+            if ev["verdict"] == "excluded" and not args.all:
+                continue
+            if ev["rule_score"] < args.min_score and not args.all:
+                continue
+            dup = tracker.find_duplicate(job)
+            if dup:
+                dupes += 1
+                continue
+            results.append({"job": job, "evaluation": ev})
+    results.sort(key=lambda r: -r["evaluation"]["rule_score"])
+    added = 0
+    if args.add:
+        threshold = prof["evaluation"].get("recommend_threshold", 6)
+        for r in results:
+            if r["evaluation"]["verdict"] in ("strong", "recommend") and r["evaluation"]["rule_score"] >= threshold:
+                _, created = tracker.add(r["job"], r["evaluation"])
+                added += created
+        if added:
+            tracker.save()
+    log_history(paths.history_path(user), {"event": "discover", "sources": len(sources), "postings_seen": seen,
+                                           "candidates": len(results), "duplicates_skipped": dupes, "added": added,
+                                           "errors": errors})
+    summary = [{"rule_score": r["evaluation"]["rule_score"], "verdict": r["evaluation"]["verdict"],
+                "company": r["job"]["company"], "title": r["job"]["title"], "location": r["job"].get("location"),
+                "url": r["job"].get("url"), "unknowns": r["evaluation"]["unknowns"]} for r in results[: args.limit]]
+    _out({"postings_seen": seen, "candidates": len(results), "duplicates_skipped": dupes, "added_to_tracker": added,
+          "errors": errors, "top": summary})
+
+
+def cmd_track(args):
+    from .evaluate import evaluate
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user)
+    t = _tracker(user, prof)
+    if args.action == "add":
+        out = []
+        for job in _read_jobs(args):
+            ev = evaluate(job, prof)
+            row, created = t.add(job, ev, status=args.status)
+            if args.fit_score is not None:
+                row["fit_score"] = str(args.fit_score)
+            if args.why:
+                row["why_fit"] = args.why
+            out.append({"id": row["id"], "created": created, "company": row["company"], "role": row["role"],
+                        "rule_score": row.get("rule_score"), "duplicate_of_existing": not created})
+        t.save()
+        _out(out)
+    elif args.action == "update":
+        fields = {}
+        for kv in args.set or []:
+            k, _, v = kv.partition("=")
+            fields[k] = v
+        if args.status:
+            fields["status"] = args.status
+        if args.note:
+            fields["note"] = args.note
+        try:
+            row = t.update(args.id, **fields)
+        except (KeyError, ValueError) as e:
+            raise SystemExit(str(e))
+        t.save()
+        _out(row)
+    elif args.action == "list":
+        rows = [r for r in t.rows if not args.status or r.get("status") in args.status]
+        if args.json:
+            _out(rows)
+        else:
+            for r in rows:
+                print(f"{r['id']}  {r.get('status', ''):<15} {r.get('fit_score') or r.get('rule_score') or '-':>4}  "
+                      f"{r['company']}: {r['role']}  ({r.get('location', '')})")
+
+
+def cmd_followups(args):
+    from .report import followups
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user)
+    _out(followups(_tracker(user, prof), prof))
+
+
+def cmd_report(args):
+    import datetime as dt
+    from .report import pipeline_report
+    from .tracker import log_history
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user)
+    md = pipeline_report(_tracker(user, prof), prof)
+    if args.save:
+        out = paths.user_dir(user) / "reports" / f"{dt.date.today().isoformat()}-pipeline.md"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(md, encoding="utf-8")
+        log_history(paths.history_path(user), {"event": "report", "file": str(out)})
+        print(f"Saved {out}\n")
+    print(md)
+
+
+def cmd_history(args):
+    from .tracker import read_history
+    user = paths.resolve_user(args.user)
+    _out(read_history(paths.history_path(user), args.limit))
+
+
+def cmd_links(args):
+    from .links import links_markdown
+    user = paths.resolve_user(args.user)
+    print(links_markdown(_load_profile(user)))
+
+
+def cmd_draft_check(args):
+    from .draftcheck import check
+    from .extract import extract_text
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user)
+    draft = extract_text(args.file)
+    job_text = ""
+    if args.job_file:
+        job = json.loads(Path(args.job_file).read_text(encoding="utf-8"))
+        job_text = f"{job.get('title', '')} {job.get('company', '')} {job.get('description', '')}"
+    res = check(draft, prof, job_text)
+    _out(res)
+    if not res["ok"]:
+        sys.exit(2)
+
+
+def cmd_skill(args):
+    from . import skillgen
+    if args.action == "install":
+        user = paths.resolve_user(args.user)
+        dest = skillgen.install(user, args.name, args.force)
+        print(f"Installed skill at {dest}\nInvoke it in Claude Code with /{dest.name}")
+    elif args.action == "uninstall":
+        skillgen.uninstall(args.name)
+        print(f"Removed {args.name}")
+    elif args.action == "install-onboarding":
+        dest = skillgen.install_onboarding()
+        print(f"Installed onboarding skill at {dest}\nStart it in Claude Code with /{dest.name}")
+    elif args.action == "list":
+        _out(skillgen.installed_skills())
+    elif args.action == "render":
+        user = paths.resolve_user(args.user)
+        print(skillgen.render(user, args.name or skillgen.default_skill_name(user)))
+
+
+def cmd_schedule(args):
+    from . import schedule
+    if args.action == "list":
+        _out(schedule.TASKS); return
+    user = paths.resolve_user(args.user)
+    text = schedule.render(args.task, user)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"Wrote {args.out}")
+    else:
+        print(text)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="jsa", description="Job Search Agent engine")
+    p.add_argument("--version", action="version", version=f"jsa {__version__}")
+    p.add_argument("--home", help="data directory (default: $JSA_HOME or ~/.job-search-agent)")
+    p.add_argument("--user", help="user id (default: $JSA_USER or the only user)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="users, profile state, installed skills").set_defaults(fn=cmd_status)
+
+    s = sub.add_parser("init", help="create a draft profile for a new user")
+    s.add_argument("--name", required=True)
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(fn=cmd_init)
+
+    s = sub.add_parser("profile", help="validate/show/summary/approve/touch/path")
+    s.add_argument("action", choices=["validate", "show", "summary", "approve", "touch", "path"])
+    s.add_argument("--change", help="for touch: what changed")
+    s.set_defaults(fn=cmd_profile)
+
+    s = sub.add_parser("extract", help="extract text from a resume or job description file")
+    s.add_argument("file")
+    s.add_argument("--sections", action="store_true")
+    s.set_defaults(fn=cmd_extract)
+
+    s = sub.add_parser("evaluate", help="score job(s) against the profile")
+    s.add_argument("--job-file", required=True, help="JSON file (object or list), or - for stdin")
+    s.set_defaults(fn=cmd_evaluate)
+
+    s = sub.add_parser("discover", help="pull configured ATS boards, score, dedupe")
+    s.add_argument("--source", action="append", help="override sources, e.g. greenhouse:acme")
+    s.add_argument("--add", action="store_true", help="add recommend/strong matches to the tracker")
+    s.add_argument("--min-score", type=float, default=0)
+    s.add_argument("--days", type=int)
+    s.add_argument("--all", action="store_true", help="include excluded and low scores")
+    s.add_argument("--limit", type=int, default=25)
+    s.set_defaults(fn=cmd_discover)
+
+    s = sub.add_parser("track", help="tracker: add/update/list")
+    s.add_argument("action", choices=["add", "update", "list"])
+    s.add_argument("id", nargs="?")
+    s.add_argument("--job-file")
+    s.add_argument("--status")
+    s.add_argument("--note")
+    s.add_argument("--set", action="append", help="column=value")
+    s.add_argument("--fit-score", type=float)
+    s.add_argument("--why")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_track)
+
+    sub.add_parser("followups", help="what needs a follow-up").set_defaults(fn=cmd_followups)
+    s = sub.add_parser("report", help="pipeline report")
+    s.add_argument("--save", action="store_true")
+    s.set_defaults(fn=cmd_report)
+    s = sub.add_parser("history", help="recent runs")
+    s.add_argument("--limit", type=int, default=20)
+    s.set_defaults(fn=cmd_history)
+    sub.add_parser("search-links", help="job-board search links for the user to open").set_defaults(fn=cmd_links)
+
+    s = sub.add_parser("draft-check", help="flag unverifiable claims in a draft")
+    s.add_argument("file")
+    s.add_argument("--job-file")
+    s.set_defaults(fn=cmd_draft_check)
+
+    s = sub.add_parser("skill", help="install/uninstall/list/render personalized skills")
+    s.add_argument("action", choices=["install", "uninstall", "install-onboarding", "list", "render"])
+    s.add_argument("--name")
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(fn=cmd_skill)
+
+    s = sub.add_parser("schedule", help="render prompts for scheduled tasks")
+    s.add_argument("action", choices=["render", "list"])
+    s.add_argument("task", nargs="?")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_schedule)
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if args.home:
+        os.environ["JSA_HOME"] = args.home
+    if args.cmd == "init" and not args.user:
+        raise SystemExit("init needs --user <id>")
+    if args.cmd == "track" and args.action == "add" and not args.job_file:
+        raise SystemExit("track add needs --job-file")
+    if args.cmd == "track" and args.action == "update" and not args.id:
+        raise SystemExit("track update needs a row id")
+    if args.cmd == "schedule" and args.action == "render" and not args.task:
+        raise SystemExit("schedule render needs a task name")
+    if args.cmd == "skill" and args.action == "uninstall" and not args.name:
+        raise SystemExit("skill uninstall needs --name")
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

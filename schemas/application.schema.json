@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/job-search-agent/schemas/application.schema.json",
+  "title": "Tracker row",
+  "description": "One row of <data>/users/<id>/tracker.csv. Columns listed here are fixed; profile.extra_tracker_fields are appended after them.",
+  "type": "object",
+  "required": ["id", "company", "role", "status", "status_date", "date_found"],
+  "properties": {
+    "id": {"type": "string"},
+    "date_found": {"type": "string", "format": "date"},
+    "company": {"type": "string"},
+    "role": {"type": "string"},
+    "location": {"type": "string"},
+    "work_arrangement": {"type": "string"},
+    "url": {"type": "string"},
+    "source": {"type": "string"},
+    "posted_date": {"type": "string"},
+    "deadline": {"type": "string"},
+    "pay": {"type": "string"},
+    "years_required": {"type": "string"},
+    "rule_score": {"type": "string", "description": "Deterministic score from jsa evaluate."},
+    "fit_score": {"type": "string", "description": "Final score after Claude's judgement."},
+    "why_fit": {"type": "string"},
+    "verified": {"enum": ["yes", "unverified"]},
+    "status": {"enum": ["new", "drafted", "ready-to-submit", "applied", "interviewing", "offer", "accepted", "closed", "withdrawn", "on-hold", "skipped", "needs-user"]},
+    "status_date": {"type": "string", "format": "date"},
+    "next_action": {"type": "string"},
+    "next_action_date": {"type": "string"},
+    "contact": {"type": "string"},
+    "notes": {"type": "string"}
+  }
+}

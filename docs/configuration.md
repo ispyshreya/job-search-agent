@@ -1,0 +1,63 @@
+# Configuration
+
+Each user has one profile: `~/.job-search-agent/users/<id>/profile.yaml`.
+- **Schema:** [`schemas/user-profile.schema.json`](../schemas/user-profile.schema.json).
+- **Annotated template:** [`configuration/example-profile.yaml`](../configuration/example-profile.yaml).
+- **Complete examples:** [`examples/hypothetical-profiles/`](../examples/hypothetical-profiles/).
+
+The onboarding interview writes the profile. You can also edit it by hand. After editing:
+```bash
+python jsa.py --user <id> profile touch --change "what you changed"   # logs it, back to draft
+python jsa.py --user <id> profile validate
+python jsa.py --user <id> profile summary                             # read it back
+python jsa.py --user <id> profile approve
+```
+Searches and scheduled runs only use **approved** profiles. That way you always see what drives your search.
+
+## Sections
+| Section | What it controls |
+|---|---|
+| `user` | Identity, location, work authorization, availability. Contact details are used only to prefill forms, with approval. |
+| `background` | Summary, education, licenses and certifications, skills, positions, and the **fact ledger** (`facts`). |
+| `objectives` | Target titles, industries, seniority, arrangements, locations, pay, companies to target or avoid, travel, private goals. |
+| `evaluation` | How jobs are scored: hard filters, weighted criteria, caps, adjustments, thresholds. |
+| `search` | Sources (ATS boards, career pages, niche boards), queries, recency, frequency, click-through job boards. |
+| `application` | Resume, cover letters, writing voice, private topics, people to avoid, standard answers, follow-up cadence, interview prep. |
+| `permissions` | Form prefill, browser and email access. The six approval-gated actions are locked on. |
+| `automation` | Scheduled tasks, notifications, integrations. |
+| `extra_tracker_fields` | Extra tracker columns for your field (`clearance`, `license_required`, `shift`, `union`, ...). |
+| `gaps`, `changelog` | Open questions, and the history of edits. |
+
+## How scoring works
+1. **Hard filters.** These exclude a job outright:
+   - `companies_avoid`
+   - `title_keywords_exclude`
+   - `industries_avoid`
+   - every rule in `evaluation.hard_filters` (each describes a *disqualifying* condition)
+2. **Criteria.** Each criterion scores 0–1, and the weighted average × 10 gives a 0–10 score.
+   - **Built-ins:** `title`, `content` (uses `content_keywords`), `location`, `compensation` (floor/target, location overrides, hourly or annual), `seniority` (years asked vs. your tolerance, and title level), `company`, `travel`, `arrangement`, `industry`.
+   - **Custom criteria:** any other id with `positive_signals` / `negative_signals`.
+   - **Unknown data:** missing pay, years and so on scores a neutral 0.5 and is listed under `unknowns`. It's never guessed.
+3. **Adjustments** add or subtract points when a rule matches.
+4. **Caps** limit the maximum score when a rule matches, e.g. "anything outside my metro is at most 6".
+5. **Verdict:** `strong` ≥ `strong_match_threshold`, `recommend` ≥ `recommend_threshold`, otherwise `weak`. `excluded` if any hard filter hit.
+
+**Rule format:** `{field, op, value, reason}`.
+- **Ops:** `contains_any`, `not_contains_any`, `equals`, `in`, `not_in`, `lt`, `lte`, `gt`, `gte`, `missing`.
+- **Missing values** never match, except with `missing`.
+
+Claude then sets a separate **fit score**, within ±2 of the rule score, with stated reasons. See [workflows/evaluation.md](../workflows/evaluation.md).
+
+## Adapting to any field
+| Need | How |
+|---|---|
+| A license or certification is required | A hard filter on `description contains_any ["license required"]` if you lack it; otherwise a custom positive criterion; add `license_required` to `extra_tracker_fields` |
+| Security clearance | A custom criterion with signals like "clearance", "TS/SCI"; a hard filter if you can't obtain one |
+| Hourly pay | `compensation.period: hour` (postings are compared per hour) |
+| Union, shift, physical requirements | Custom criteria and hard filters on the description |
+| Executive search via recruiters | A `manual` source; recruiter in `extra_tracker_fields` |
+| Academic or federal jobs | `job_boards: [usajobs]`, `career_page` sources, custom criteria for tenure-track, GS grade, etc. |
+| Several cost-of-living areas | `compensation.location_overrides` |
+
+## Secrets
+Profiles never hold secrets. See [integrations.md](integrations.md).

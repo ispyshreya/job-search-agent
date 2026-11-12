@@ -1,0 +1,81 @@
+# Hypothetical (outside the requested five): a licensed electrician paid hourly, union preferred.
+schema_version: 1
+profile_status: approved
+approved_at: "2026-06-05T07:00:00"
+user:
+  id: dana
+  name: Dana Whitfield
+  location: {city: Mesa, region: AZ, country: US}
+  work_authorization: US citizen
+  employment_status: employed
+background:
+  summary: Journeyman electrician with 5 years commercial and industrial experience after a 4-year apprenticeship.
+  years_experience: 9
+  education:
+    - {degree: Apprenticeship, field: Inside Wireman, institution: Arizona Electrical JATC, year: 2021, status: completed, verified: true}
+  licenses:
+    - {name: Arizona Journeyman Electrician, issuer: State of Arizona, status: active, verified: true}
+  certifications:
+    - {name: OSHA 30, issuer: OSHA, status: active, verified: true}
+    - {name: NFPA 70E, issuer: NFPA, status: active, verified: true}
+  skills:
+    core: [commercial wiring, conduit bending, motor controls, troubleshooting]
+  positions:
+    - {title: Journeyman Electrician, employer: Desert Power Electric, start: "2021-07", end: null, fact_ids: [f1]}
+  facts:
+    - {id: f1, text: "Led a 4-person crew on a 200,000 sq ft data center fit-out", source: user, verified: true}
+objectives:
+  summary: Commercial or industrial journeyman role in the Phoenix area, union shop preferred, day shift.
+  target_titles: [Journeyman Electrician, Commercial Electrician, Industrial Electrician, Electrician]
+  title_keywords_exclude: [apprentice, helper, residential service]
+  content_keywords:
+    prefer: [commercial, industrial, data center, ibew, union, motor controls]
+    avoid: [residential, service calls]
+  seniority: {levels: [mid, senior, lead], max_years_required: 10, stretch_years: 2}
+  employment_types: [full_time]
+  work_arrangements: [onsite]
+  locations:
+    - {name: Phoenix, aliases: [Mesa, Tempe, Chandler, Scottsdale, Gilbert, Glendale, "Phoenix, AZ"], priority: primary, max_commute_minutes: 45}
+  relocation: {willing: false}
+  compensation: {currency: USD, period: hour, base_min: 36, base_target: 44}
+  company_size_preference: [any]
+  travel: {max_percent: 10, preference: avoid}
+evaluation:
+  recommend_threshold: 6
+  strong_match_threshold: 7.5
+  hard_filters:
+    - {field: description, op: contains_any, value: ["night shift only", "graveyard"], reason: "night shift"}
+  criteria:
+    - {id: title, weight: 3}
+    - {id: location, weight: 3}
+    - {id: compensation, weight: 3}
+    - {id: content, weight: 2}
+    - {id: union, label: Union shop, weight: 1, positive_signals: [ibew, union, local 640, prevailing wage]}
+  caps: []
+  adjustments: []
+search:
+  queries: [journeyman electrician commercial, industrial electrician]
+  recency_days: 14
+  sources: []
+  job_boards: [indeed, ziprecruiter]
+  frequency: weekly
+application:
+  resume: {format: pdf, tailoring: none}
+  cover_letter: {when: never}
+  demographic_questions: decline
+  followup: {days_after_apply: 5, days_after_interview: 2, max_followups: 2}
+  interview_prep: {depth: brief}
+permissions:
+  may_fill_forms: false
+  may_use_browser: false
+  may_read_email: false
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]
+automation:
+  schedules: []
+  notify: never
+  integrations: {email: none, calendar: none, browser: none, documents: markdown}
+extra_tracker_fields: [union, shift]
+gaps:
+  - {field: application.resume.master_path, note: "No resume yet; offer to draft one from the profile", blocking: false}
+changelog:
+  - {date: "2026-06-05", change: Initial profile from onboarding}

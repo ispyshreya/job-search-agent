@@ -1,0 +1,89 @@
+# Hypothetical: nurse moving into hospital administration.
+schema_version: 1
+profile_status: approved
+approved_at: "2026-02-10T18:30:00"
+user:
+  id: priya
+  name: Priya Shah
+  location: {city: Quincy, region: MA, country: US}
+  work_authorization: US citizen
+  employment_status: employed
+  availability: {notice_period: 4 weeks}
+background:
+  summary: Registered nurse with 9 years in acute care, the last 3 as a nurse manager, finishing an MHA.
+  years_experience: 9
+  education:
+    - {degree: BSN, field: Nursing, institution: University of Massachusetts Boston, year: 2016, status: completed, verified: true}
+    - {degree: MHA, field: Health Administration, institution: Boston University, year: 2026, status: in_progress, verified: true}
+  licenses:
+    - {name: RN, issuer: Massachusetts Board of Registration in Nursing, status: active, verified: true}
+  skills:
+    core: [staffing and scheduling, quality improvement, budget management, joint commission readiness]
+    tools: [epic, kronos]
+  positions:
+    - {title: Nurse Manager, employer: Harborview Medical Center, start: "2023-04", end: null, fact_ids: [f1, f2]}
+    - {title: Staff Nurse, employer: Harborview Medical Center, start: "2016-08", end: "2023-03", fact_ids: [f3]}
+  facts:
+    - {id: f1, text: "Manage a 32-bed med-surg unit with 55 staff and a $6.1M budget", source: resume, verified: true}
+    - {id: f2, text: "Reduced unit overtime 22% through a self-scheduling pilot", source: resume, verified: true}
+    - {id: f3, text: "Served on the hospital falls-prevention committee for 3 years", source: user, verified: true}
+objectives:
+  summary: Move into hospital administration (operations or patient-services leadership) in the Boston area.
+  target_titles: [Director of Patient Services, Hospital Administrator, Director of Nursing Operations, Clinical Operations Manager, Administrative Director]
+  title_keywords_exclude: [travel nurse, per diem, billing]
+  target_industries: [hospital, health system, academic medical center]
+  content_keywords:
+    prefer: [operations, quality, patient experience, staffing, budget, leadership]
+    avoid: [direct patient care only, night shift]
+  seniority: {levels: [manager, director], max_years_required: 10, stretch_years: 2}
+  employment_types: [full_time]
+  work_arrangements: [onsite, hybrid]
+  locations:
+    - {name: Boston, aliases: [Quincy, Cambridge, Brookline, Newton, Braintree, "Boston, MA"], priority: primary, max_commute_minutes: 45}
+  relocation: {willing: false}
+  compensation: {currency: USD, period: year, base_min: 120000, base_target: 145000}
+  company_size_preference: [large, enterprise, nonprofit]
+  travel: {max_percent: 15, preference: avoid}
+evaluation:
+  recommend_threshold: 6
+  strong_match_threshold: 7.5
+  hard_filters:
+    - {field: description, op: contains_any, value: ["night shift", "nights required"], reason: "night shifts"}
+  criteria:
+    - {id: title, weight: 3}
+    - {id: location, weight: 3}
+    - {id: content, weight: 2}
+    - {id: compensation, weight: 2}
+    - {id: seniority, weight: 1}
+    - {id: magnet, label: Magnet hospital, weight: 1, positive_signals: [magnet designation, magnet hospital, magnet-designated]}
+  caps: []
+  adjustments:
+    - {field: description, op: contains_any, value: ["tuition reimbursement"], points: 0.5, reason: "helps finish the MHA"}
+search:
+  queries: [director patient services, hospital administrator, nursing operations director]
+  recency_days: 21
+  sources:
+    - {type: career_page, name: Example Health System, url: "https://careers.example-health.org"}
+  job_boards: [indeed, linkedin]
+  frequency: weekly
+application:
+  resume: {master_path: documents/resume.docx, format: docx, tailoring: moderate, max_pages: 2}
+  cover_letter: {when: always, length_words: 300, tone: professional}
+  writing_style: {voice: calm and concrete, avoid: [overstatement]}
+  private_topics: [considering leaving nursing entirely]
+  demographic_questions: decline
+  followup: {days_after_apply: 10, days_after_interview: 3, max_followups: 1}
+  interview_prep: {depth: standard, include: [behavioral leadership questions]}
+permissions:
+  may_fill_forms: false
+  may_use_browser: false
+  may_read_email: false
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]
+automation:
+  schedules: []
+  notify: never
+  integrations: {email: none, calendar: none, browser: none, documents: docx}
+extra_tracker_fields: [license_required]
+gaps: []
+changelog:
+  - {date: "2026-02-10", change: Initial profile from onboarding}

@@ -1,0 +1,24 @@
+# Integrations reference. The engine reads NO secrets; this file documents what each optional
+# integration needs and where its credentials live (never in this file, never in a profile).
+#
+# Copy relevant parts into your profile's `automation.integrations` / `permissions` sections.
+
+ats_boards:            # built in, public, no credentials
+  greenhouse: {endpoint: "https://boards-api.greenhouse.io/v1/boards/<token>/jobs?content=true"}
+  lever:      {endpoint: "https://api.lever.co/v0/postings/<slug>?mode=json"}
+  ashby:      {endpoint: "https://api.ashbyhq.com/posting-api/job-board/<org>?includeCompensation=true"}
+  smartrecruiters: {endpoint: "https://api.smartrecruiters.com/v1/companies/<id>/postings"}
+
+claude_tools:          # provided by your Claude environment; authorize in the app, not here
+  web_search: {needed_for: [daily-search, company research, interview prep]}
+  browser:    {options: [claude_in_chrome, builtin_browser], needed_for: [JS-only career pages, form prefill]}
+  email:      {options: [gmail_connector, outlook_connector], mode: read_only, needed_for: [inbox-check]}
+  calendar:   {options: [google_calendar, outlook], needed_for: [interview logistics]}
+  documents:  {options: [docx, google_docs, markdown]}
+
+environment_variables: # names only; set values in your shell or a .env file that is git-ignored
+  JSA_HOME: "data directory (default ~/.job-search-agent)"
+  JSA_USER: "default user id when several exist"
+  JSA_SKILLS_DIR: "where skills are installed (default ~/.claude/skills)"
+  # Example for a future paid job-data API adapter:
+  # JSA_JOBDATA_API_KEY: "read by that adapter only; never stored in profiles"

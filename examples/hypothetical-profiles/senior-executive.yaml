@@ -1,0 +1,99 @@
+# Hypothetical: senior operations executive seeking VP/COO roles at private-equity-backed manufacturers.
+schema_version: 1
+profile_status: approved
+approved_at: "2026-04-01T08:00:00"
+user:
+  id: morgan
+  name: Morgan Hale
+  location: {city: Indianapolis, region: IN, country: US}
+  work_authorization: US citizen
+  employment_status: employed
+  availability: {notice_period: 60 days, timeline_notes: Confidential search}
+background:
+  summary: Operations executive with 20 years in industrial manufacturing; currently VP Operations over 5 plants and 1,200 employees.
+  years_experience: 20
+  education:
+    - {degree: BS, field: Industrial Engineering, institution: University of Illinois, year: 2005, status: completed, verified: true}
+    - {degree: MBA, institution: Indiana University Kelley School of Business, year: 2012, status: completed, verified: true}
+  certifications:
+    - {name: Six Sigma Black Belt, issuer: ASQ, year: 2010, status: active, verified: true}
+  skills:
+    core: [plant operations, lean manufacturing, m&a integration, p&l management]
+  positions:
+    - {title: VP Operations, employer: Midwest Industrial Holdings, start: "2018-02", end: null, fact_ids: [f1, f2]}
+    - {title: Plant Manager, employer: Allied Components, start: "2011-05", end: "2018-01", fact_ids: [f3]}
+  facts:
+    - {id: f1, text: "Own a $410M P&L across 5 plants and 1,200 employees", source: resume, verified: true}
+    - {id: f2, text: "Integrated 2 acquisitions and delivered $18M in annual cost synergies", source: resume, verified: true}
+    - {id: f3, text: "Raised plant OEE from 61% to 82% in 3 years", source: resume, verified: true}
+objectives:
+  summary: VP Operations or COO at a PE-backed industrial manufacturer ($200M-$1B revenue); open to relocating in the Midwest.
+  target_titles: [VP Operations, Vice President of Operations, COO, Chief Operating Officer, SVP Operations]
+  title_keywords_exclude: [supervisor, coordinator, analyst]
+  target_industries: [industrial manufacturing, building products, components, private equity portfolio]
+  content_keywords:
+    prefer: [private equity, pe-backed, portfolio company, multi-site, p&l, value creation]
+    avoid: [startup, early-stage]
+  seniority: {levels: [vp, executive], min_years_required: 12, max_years_required: 30, stretch_years: 0}
+  employment_types: [full_time]
+  work_arrangements: [onsite, hybrid]
+  locations:
+    - {name: Indianapolis, aliases: [Carmel, Fishers, Indiana], priority: primary}
+    - {name: Ohio, aliases: [Columbus, Cincinnati, Cleveland, Dayton, OH], priority: secondary}
+    - {name: Chicago, aliases: [Illinois, IL], priority: secondary}
+  relocation: {willing: true, conditions: Midwest only with relocation package}
+  compensation:
+    currency: USD
+    period: year
+    base_min: 260000
+    base_target: 300000
+    variable_ok: true
+    notes: Expect bonus 40-60% plus equity in PE deals
+  company_size_preference: [mid, large]
+  travel: {max_percent: 50, preference: neutral}
+  private_goals: Long-term interest in a CEO role
+evaluation:
+  recommend_threshold: 6.5
+  strong_match_threshold: 8
+  hard_filters:
+    - {field: pay_max, op: lt, value: 200000, reason: "pay far below floor"}
+  criteria:
+    - {id: title, weight: 3}
+    - {id: seniority, weight: 3}
+    - {id: compensation, weight: 3}
+    - {id: content, weight: 2}
+    - {id: location, weight: 2}
+    - {id: industry, weight: 1}
+  caps: []
+  adjustments:
+    - {field: description, op: contains_any, value: ["equity", "co-invest"], points: 0.5, reason: "equity participation"}
+search:
+  queries: [VP Operations manufacturing private equity, COO industrial manufacturer]
+  recency_days: 30
+  sources:
+    - {type: manual, name: Retained recruiters (user forwards briefs)}
+  job_boards: [linkedin]
+  frequency: weekly
+application:
+  resume: {master_path: documents/resume.docx, format: docx, tailoring: full, max_pages: 2}
+  cover_letter: {when: never}
+  writing_style: {voice: concise and results-first, avoid: [hyperbole]}
+  private_topics: [CEO ambition, confidential search]
+  people_to_avoid: [current board members]
+  demographic_questions: decline
+  followup: {days_after_apply: 14, days_after_interview: 5, max_followups: 1}
+  interview_prep: {depth: deep, include: [PE value-creation plan, first 100 days, compensation benchmark]}
+permissions:
+  may_fill_forms: false
+  may_use_browser: true
+  may_read_email: false
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]
+automation:
+  schedules:
+    - {task: weekly-report, when: "Fridays 4pm", enabled: true}
+  notify: only_on_change
+  integrations: {email: none, calendar: none, browser: claude_in_chrome, documents: docx}
+extra_tracker_fields: [recruiter, pe_sponsor]
+gaps: []
+changelog:
+  - {date: "2026-04-01", change: Initial profile from onboarding}

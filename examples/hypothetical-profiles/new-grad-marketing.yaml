@@ -1,0 +1,91 @@
+# Hypothetical: recent graduate looking for entry-level marketing jobs.
+schema_version: 1
+profile_status: approved
+approved_at: "2026-05-20T14:00:00"
+user:
+  id: jordan
+  name: Jordan Lee
+  location: {city: Evanston, region: IL, country: US}
+  work_authorization: US citizen
+  employment_status: student
+  availability: {earliest_start: "2026-06-15", timeline_notes: Graduating June 2026}
+background:
+  summary: Marketing graduate with two internships in social media and email marketing, and a student-run agency role.
+  years_experience: 0.5
+  education:
+    - {degree: BA, field: Marketing, institution: Northwestern University, year: 2026, status: completed, verified: true}
+  certifications:
+    - {name: Google Analytics Certification, issuer: Google, year: 2025, status: active, verified: true}
+  skills:
+    core: [social media marketing, content writing, email marketing]
+    tools: [canva, hubspot, google analytics, meta ads manager]
+  positions:
+    - {title: Marketing Intern, employer: Brightside Coffee, start: "2025-06", end: "2025-08", fact_ids: [f1]}
+    - {title: Account Lead, employer: Student Ad Agency, start: "2024-09", end: "2026-05", fact_ids: [f2]}
+  facts:
+    - {id: f1, text: "Grew Instagram followers 35% in one summer with a weekly reels calendar", source: resume, verified: true}
+    - {id: f2, text: "Managed 3 student clients and a team of 4 writers", source: user, verified: true}
+    - {id: f3, text: "May have helped plan a product launch event", source: inferred, verified: false}
+objectives:
+  summary: First full-time marketing role (coordinator/associate) in Chicago or remote, ideally consumer brands.
+  target_titles: [Marketing Coordinator, Marketing Associate, Social Media Coordinator, Content Marketing Associate]
+  title_keywords_exclude: [senior, director, manager, sales representative]
+  target_industries: [consumer, food and beverage, retail, nonprofit]
+  content_keywords:
+    prefer: [social media, content, campaigns, email, brand]
+    avoid: [cold calling, commission only, door to door]
+  seniority: {levels: [entry, associate], max_years_required: 2, stretch_years: 1}
+  employment_types: [full_time]
+  work_arrangements: [hybrid, onsite, remote]
+  locations:
+    - {name: Chicago, aliases: [Evanston, Oak Park, "Chicago, IL"], priority: primary, max_commute_minutes: 45}
+    - {name: Remote, priority: secondary, remote_scope: US}
+  relocation: {willing: false}
+  compensation: {currency: USD, period: year, base_min: 48000, base_target: 58000}
+  company_size_preference: [any]
+  travel: {max_percent: 20, preference: neutral}
+evaluation:
+  recommend_threshold: 6
+  strong_match_threshold: 7.5
+  hard_filters:
+    - {field: description, op: contains_any, value: ["commission only", "commission-only"], reason: "commission-only pay"}
+  criteria:
+    - {id: title, weight: 3}
+    - {id: seniority, weight: 3}
+    - {id: location, weight: 2}
+    - {id: content, weight: 2}
+    - {id: compensation, weight: 1}
+    - {id: industry, weight: 1}
+  caps: []
+  adjustments:
+    - {field: description, op: contains_any, value: ["mentorship", "training program"], points: 0.5, reason: "structured mentoring"}
+search:
+  queries: [marketing coordinator, social media coordinator, marketing associate entry level]
+  recency_days: 14
+  sources:
+    - {type: job_board, name: Handshake, url: "https://joinhandshake.com"}
+  job_boards: [linkedin, indeed, handshake]
+  frequency: daily
+application:
+  resume: {master_path: documents/resume.pdf, format: pdf, tailoring: moderate, max_pages: 1}
+  cover_letter: {when: always, length_words: 250, tone: "warm and specific"}
+  writing_style: {voice: friendly and specific, avoid: [cliches, "passionate"]}
+  demographic_questions: decline
+  followup: {days_after_apply: 7, days_after_interview: 2, max_followups: 2}
+  interview_prep: {depth: deep, include: [common entry-level questions, portfolio walkthrough]}
+permissions:
+  may_fill_forms: false
+  may_use_browser: true
+  may_read_email: true
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]
+automation:
+  schedules:
+    - {task: daily-search, when: "daily 7am", enabled: true}
+    - {task: followup-check, when: "daily 6pm", enabled: true}
+  notify: only_on_change
+  integrations: {email: gmail_connector, calendar: google_calendar, browser: builtin_browser, documents: google_docs}
+extra_tracker_fields: []
+gaps:
+  - {field: background.facts, note: "Ask for a portfolio link before applying to content roles", blocking: false}
+changelog:
+  - {date: "2026-05-20", change: Initial profile from onboarding}

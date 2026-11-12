@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/job-search-agent/schemas/job.schema.json",
+  "title": "Normalized job posting",
+  "description": "Every discovery adapter and every manually pasted job is normalized to this shape before evaluation.",
+  "type": "object",
+  "required": ["title", "company"],
+  "properties": {
+    "id": {"type": "string", "description": "Stable dedup key (see jsa.tracker.job_key)."},
+    "title": {"type": "string"},
+    "company": {"type": "string"},
+    "location": {"type": "string"},
+    "work_arrangement": {"enum": ["remote", "hybrid", "onsite", "unknown"]},
+    "employment_type": {"type": "string"},
+    "url": {"type": "string"},
+    "source": {"type": "string", "description": "e.g. greenhouse:acme, web_search, user_pasted"},
+    "posted_date": {"type": ["string", "null"]},
+    "deadline": {"type": ["string", "null"]},
+    "description": {"type": "string"},
+    "pay_min": {"type": ["number", "null"]},
+    "pay_max": {"type": ["number", "null"]},
+    "pay_currency": {"type": ["string", "null"]},
+    "pay_period": {"type": ["string", "null"]},
+    "pay_text": {"type": ["string", "null"]},
+    "years_required": {"type": ["number", "null"]},
+    "travel_percent": {"type": ["number", "null"]},
+    "company_size": {"type": ["string", "null"]},
+    "verified": {"type": "boolean", "description": "True only if the live posting was opened and read."},
+    "extra": {"type": "object", "description": "Values for profile.extra_tracker_fields."}
+  }
+}

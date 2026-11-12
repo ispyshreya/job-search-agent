@@ -1,0 +1,330 @@
+"""Deterministic, explainable job scoring driven entirely by the user profile.
+
+Pipeline: hard filters -> weighted criteria (each 0..1) -> adjustments -> caps.
+Unknown data scores a neutral 0.5 and is listed in `unknowns` so Claude (or the
+user) can check it. This baseline is a "rule score"; Claude records its own
+judgement separately as the fit score.
+"""
+from __future__ import annotations
+
+import re
+
+STOP = {"and", "or", "of", "the", "a", "an", "for", "to", "in", "at", "with", "&", "-", "/", "i", "ii", "iii"}
+LEVEL_WORDS = [
+    ("executive", r"\b(chief|ceo|cfo|coo|cto|cmo|president|evp|svp)\b"),
+    ("vp", r"\b(vp|vice president)\b"),
+    ("director", r"\b(director|head of)\b"),
+    ("manager", r"\bmanager\b"),
+    ("lead", r"\b(lead|principal|staff)\b"),
+    ("senior", r"\b(senior|sr\.?)\b"),
+    ("intern", r"\b(intern|internship|co-op)\b"),
+    ("entry", r"\b(junior|jr\.?|entry[- ]level|graduate|new grad|trainee|apprentice|assistant)\b"),
+    ("associate", r"\bassociate\b"),
+]
+SIZE_WORDS = {"startup": "startup", "small": "small", "mid": "mid", "large": "large", "enterprise": "enterprise"}
+
+
+def _tokens(s: str) -> set[str]:
+    return {t for t in re.findall(r"[a-z0-9+#]+", (s or "").lower()) if t not in STOP}
+
+
+def _has(text: str, phrase: str) -> bool:
+    p = phrase.lower().strip()
+    if not p:
+        return False
+    if re.fullmatch(r"[a-z0-9 ]+", p):
+        return re.search(r"\b" + re.escape(p) + r"\b", text) is not None
+    return p in text
+
+
+def _hits(text: str, phrases) -> list[str]:
+    t = (text or "").lower()
+    return [p for p in phrases or [] if _has(t, p)]
+
+
+def _get(job: dict, field: str):
+    if field in job:
+        return job[field]
+    return (job.get("extra") or {}).get(field)
+
+
+def rule_matches(rule: dict, job: dict) -> bool:
+    """True when the job meets the rule's condition. Missing data never matches (except op=missing)."""
+    val, op, target = _get(job, rule["field"]), rule["op"], rule.get("value")
+    if op == "missing":
+        return val in (None, "", [])
+    if val in (None, ""):
+        return False
+    if op in ("contains_any", "not_contains_any"):
+        hit = bool(_hits(str(val), target if isinstance(target, list) else [target]))
+        return hit if op == "contains_any" else not hit
+    if op == "equals":
+        return str(val).lower() == str(target).lower()
+    if op in ("in", "not_in"):
+        inside = str(val).lower() in [str(x).lower() for x in target]
+        return inside if op == "in" else not inside
+    try:
+        v, t = float(val), float(target)
+    except (TypeError, ValueError):
+        return False
+    return {"lt": v < t, "lte": v <= t, "gt": v > t, "gte": v >= t}[op]
+
+
+def _rule_text(rule: dict) -> str:
+    return rule.get("reason") or f"{rule['field']} {rule['op']} {rule.get('value')}"
+
+
+# ---- built-in criteria: each returns (score 0..1 or None for unknown, explanation) ----
+
+def c_title(job, prof):
+    title = job.get("title", "")
+    tl = title.lower()
+    best, best_t = 0.0, None
+    for t in prof["objectives"]["target_titles"]:
+        if t.lower() in tl or tl in t.lower():
+            return 1.0, f"title matches target '{t}'"
+        tt = _tokens(t)
+        if tt:
+            ov = len(tt & _tokens(title)) / len(tt)
+            if ov > best:
+                best, best_t = ov, t
+    if best_t is None or best == 0:
+        return 0.0, "title doesn't resemble any target title"
+    return round(best, 2), f"title partially matches '{best_t}' ({best:.0%} of its words)"
+
+
+def c_content(job, prof):
+    kw = prof["objectives"].get("content_keywords", {})
+    text = f"{job.get('title', '')} {job.get('description', '')}"
+    if not job.get("description"):
+        return None, "no description to judge the work"
+    pos, neg = _hits(text, kw.get("prefer")), _hits(text, kw.get("avoid"))
+    if not kw.get("prefer") and not kw.get("avoid"):
+        return None, "no content keywords configured"
+    score = max(0.0, min(1.0, 0.4 + 0.15 * min(len(pos), 4) - 0.2 * min(len(neg), 3)))
+    parts = []
+    if pos:
+        parts.append(f"wanted work: {', '.join(pos[:4])}")
+    if neg:
+        parts.append(f"unwanted work: {', '.join(neg[:3])}")
+    return score, "; ".join(parts) or "no preferred-work keywords found"
+
+
+def _location_hit(job, loc):
+    jl = (job.get("location") or "").lower()
+    names = [loc["name"]] + loc.get("aliases", [])
+    if loc["name"].lower() == "remote":
+        return job.get("work_arrangement") == "remote" or "remote" in jl
+    return any(n.lower() in jl for n in names if n)
+
+
+def c_location(job, prof):
+    locs = prof["objectives"].get("locations", [])
+    if not locs:
+        return None, "no locations configured"
+    if not job.get("location") and job.get("work_arrangement") in (None, "unknown"):
+        return None, "location not stated"
+    weights = {"primary": 1.0, "secondary": 0.75, "acceptable": 0.5}
+    best = None
+    for loc in locs:
+        if _location_hit(job, loc):
+            w = weights.get(loc.get("priority", "acceptable"), 0.5)
+            if best is None or w > best[0]:
+                best = (w, loc["name"])
+    if best:
+        return best[0], f"in {best[1]} ({'primary' if best[0] == 1 else 'secondary' if best[0] == .75 else 'acceptable'} area)"
+    reloc = prof["objectives"].get("relocation", {})
+    if reloc.get("willing"):
+        return 0.25, f"outside target areas ({job.get('location')}); would need relocation"
+    return 0.0, f"outside target areas ({job.get('location')})"
+
+
+def _annual(v, period):
+    if v is None:
+        return None
+    mult = {"hour": 2080, "day": 260, "month": 12}.get((period or "year"), 1)
+    return v * mult
+
+
+def c_compensation(job, prof):
+    comp = prof["objectives"].get("compensation", {})
+    floor, target = comp.get("base_min"), comp.get("base_target")
+    for o in comp.get("location_overrides", []):
+        if o["location"].lower() in (job.get("location") or "").lower():
+            floor, target = o.get("base_min", floor), o.get("base_target", target)
+            break
+    if floor is None and target is None:
+        return None, "no pay floor configured"
+    want_period = comp.get("period", "year")
+    hi = job.get("pay_max") if job.get("pay_max") is not None else job.get("pay_min")
+    if hi is None:
+        return None, "pay not posted"
+    hi_a = _annual(hi, job.get("pay_period"))
+    floor_a, target_a = _annual(floor, want_period), _annual(target, want_period)
+    if floor_a is not None and hi_a < floor_a:
+        return 0.0, f"top of posted pay ({hi:,.0f}) is below your floor"
+    if target_a is None or hi_a >= target_a:
+        return 1.0, f"posted pay reaches your target ({job.get('pay_text') or f'{hi:,.0f}'})"
+    lo = floor_a if floor_a is not None else 0
+    frac = (hi_a - lo) / (target_a - lo) if target_a > lo else 1
+    return round(0.5 + 0.5 * frac, 2), "posted pay clears the floor but is under target"
+
+
+def _detect_level(title):
+    t = (title or "").lower()
+    for level, rx in LEVEL_WORDS:
+        if re.search(rx, t):
+            return level
+    return None
+
+
+def c_seniority(job, prof):
+    sen = prof["objectives"].get("seniority", {})
+    if not sen:
+        return None, "no seniority preferences"
+    notes, scores = [], []
+    yrs = job.get("years_required")
+    mx, stretch, mn = sen.get("max_years_required"), sen.get("stretch_years") or 0, sen.get("min_years_required")
+    if yrs is not None and mx is not None:
+        if yrs <= mx:
+            scores.append(1.0); notes.append(f"asks {yrs:g} yrs (within your range)")
+        elif yrs <= mx + stretch:
+            scores.append(0.5); notes.append(f"asks {yrs:g} yrs (stretch)")
+        else:
+            scores.append(0.0); notes.append(f"asks {yrs:g} yrs (too senior)")
+    if yrs is not None and mn is not None and yrs < mn:
+        scores.append(0.3); notes.append(f"asks only {yrs:g} yrs (likely too junior)")
+    lvl = _detect_level(job.get("title"))
+    if lvl and sen.get("levels"):
+        ok = lvl in sen["levels"]
+        scores.append(1.0 if ok else 0.2)
+        notes.append(f"title reads as {lvl}-level" + ("" if ok else " (not a level you're targeting)"))
+    if not scores:
+        return None, "years required not stated"
+    return min(scores), "; ".join(notes)
+
+
+def c_company(job, prof):
+    ob = prof["objectives"]
+    name = (job.get("company") or "").lower()
+    if any(c.lower() in name for c in ob.get("companies_target", []) if c):
+        return 1.0, "on your target-company list"
+    pref = ob.get("company_size_preference", [])
+    size = (job.get("company_size") or "").lower()
+    if pref and "any" not in pref and size:
+        hit = any(p in size for p in pref)
+        return (0.8, f"company size '{size}' matches preference") if hit else (0.3, f"company size '{size}' isn't preferred")
+    return None, "no company signal"
+
+
+def c_travel(job, prof):
+    tr = prof["objectives"].get("travel", {})
+    pct = job.get("travel_percent")
+    if not tr:
+        return None, "no travel preference"
+    if pct is None:
+        return None, "travel not stated"
+    mx, pref = tr.get("max_percent"), tr.get("preference", "neutral")
+    if mx is not None and pct > mx:
+        return 0.0, f"{pct:g}% travel exceeds your max {mx:g}%"
+    if pref == "seek":
+        return min(1.0, 0.4 + pct / 100), f"{pct:g}% travel (you want travel)"
+    if pref == "avoid":
+        return max(0.0, 1 - pct / 50), f"{pct:g}% travel (you prefer little)"
+    return 1.0, f"{pct:g}% travel is acceptable"
+
+
+def c_arrangement(job, prof):
+    want = prof["objectives"].get("work_arrangements", [])
+    arr = job.get("work_arrangement") or "unknown"
+    if not want:
+        return None, "no arrangement preference"
+    if arr == "unknown":
+        return None, "remote/onsite not stated"
+    return (1.0, f"{arr} matches") if arr in want else (0.0, f"{arr} isn't an arrangement you accept")
+
+
+def c_industry(job, prof):
+    ob = prof["objectives"]
+    text = f"{job.get('company', '')} {job.get('title', '')} {job.get('description', '')}"
+    bad = _hits(text, ob.get("industries_avoid"))
+    if bad:
+        return 0.0, f"industry you avoid: {', '.join(bad)}"
+    good = _hits(text, ob.get("target_industries"))
+    if good:
+        return 1.0, f"target industry: {', '.join(good[:3])}"
+    return None, "industry unclear"
+
+
+def c_custom(job, prof, crit):
+    text = f"{job.get('title', '')} {job.get('company', '')} {job.get('location', '')} {job.get('description', '')}"
+    pos, neg = _hits(text, crit.get("positive_signals")), _hits(text, crit.get("negative_signals"))
+    if not pos and not neg:
+        return None, "no signals found"
+    score = max(0.0, min(1.0, 0.5 + 0.25 * len(pos) - 0.3 * len(neg)))
+    bits = ([f"+ {', '.join(pos[:3])}"] if pos else []) + ([f"- {', '.join(neg[:3])}"] if neg else [])
+    return score, " ".join(bits)
+
+
+BUILTINS = {"title": c_title, "content": c_content, "location": c_location, "compensation": c_compensation,
+            "seniority": c_seniority, "company": c_company, "travel": c_travel, "arrangement": c_arrangement,
+            "industry": c_industry}
+
+
+def evaluate(job: dict, prof: dict) -> dict:
+    ob, ev = prof["objectives"], prof["evaluation"]
+    excluded = []
+    company = (job.get("company") or "").lower()
+    for c in ob.get("companies_avoid", []):
+        if c and c.lower() in company:
+            excluded.append(f"company on your avoid list ({c})")
+    bad_title = _hits(job.get("title", ""), ob.get("title_keywords_exclude"))
+    if bad_title:
+        excluded.append(f"title contains excluded word(s): {', '.join(bad_title)}")
+    bad_industry = _hits(f"{job.get('company', '')} {job.get('title', '')} {job.get('description', '')}",
+                         ob.get("industries_avoid"))
+    if bad_industry:
+        excluded.append(f"industry you avoid: {', '.join(bad_industry)}")
+    for rule in ev.get("hard_filters", []):
+        if rule_matches(rule, job):
+            excluded.append(_rule_text(rule))
+
+    breakdown, unknowns, total_w, acc = [], [], 0.0, 0.0
+    for crit in ev["criteria"]:
+        fn = BUILTINS.get(crit["id"])
+        score, why = fn(job, prof) if fn else c_custom(job, prof, crit)
+        label = crit.get("label") or crit["id"]
+        w = crit["weight"]
+        if score is None:
+            unknowns.append(f"{label}: {why}")
+            score_used = 0.5
+        else:
+            score_used = score
+        total_w += w
+        acc += w * score_used
+        breakdown.append({"criterion": label, "weight": w, "score": None if score is None else round(score, 2), "why": why})
+
+    raw = 10 * acc / total_w if total_w else 0.0
+    notes = []
+    for adj in ev.get("adjustments", []):
+        if rule_matches(adj, job):
+            raw += adj["points"]
+            notes.append(f"{adj['points']:+g}: {_rule_text(adj)}")
+    for cap in ev.get("caps", []):
+        if rule_matches(cap, job) and raw > cap["max_score"]:
+            raw = cap["max_score"]
+            notes.append(f"capped at {cap['max_score']:g}: {_rule_text(cap)}")
+    score = round(max(0.0, min(10.0, raw)), 1)
+
+    if excluded:
+        verdict = "excluded"
+    elif score >= ev.get("strong_match_threshold", 8):
+        verdict = "strong"
+    elif score >= ev.get("recommend_threshold", 6):
+        verdict = "recommend"
+    else:
+        verdict = "weak"
+    return {"title": job.get("title"), "company": job.get("company"), "url": job.get("url"),
+            "rule_score": score, "verdict": verdict, "excluded_because": excluded,
+            "breakdown": breakdown, "adjustments_and_caps": notes, "unknowns": unknowns,
+            "verified": bool(job.get("verified"))}
