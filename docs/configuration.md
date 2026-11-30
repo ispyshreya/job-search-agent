@@ -50,6 +50,30 @@ Searches and scheduled runs only use **approved** profiles. That way you always 
 
 Claude then sets a separate **fit score**, within ±2 of the rule score, with stated reasons. See [workflows/evaluation.md](../workflows/evaluation.md).
 
+## Search preferences and pipeline settings
+See what is in effect, and what is only saved for later:
+```bash
+python jsa.py --user <id> config show          # add --json for machine-readable output
+```
+Start from a ready-made profile with `jsa init --user <id> --name "..." --template it-security-south-florida`.
+
+All of these are optional. A profile without them behaves as before.
+
+| Key | Effect |
+|---|---|
+| `objectives.title_synonyms` | `{family: [phrases]}`. A phrase found in a job title is a full title match. |
+| `objectives.locations[].region` | US state of a local area, so `Weston, MA` doesn't match a Florida `Weston`. |
+| `objectives.locations[].residency` | On the `Remote` entry: your state. Remote jobs closed to it are excluded; unclear ones are listed under `unknowns`. |
+| `objectives.locations[].search_as` | Place text used in search links. |
+| `objectives.employment_types` | `full_time`, `part_time`, `contract`, `contract_to_hire`, `temporary`, `internship`, `freelance`. |
+| `pipeline.enforce_employment_types` | `true` excludes postings that state another type. Unstated types are flagged, not excluded. |
+| `evaluation.tier_cutoffs` | `{S, A, B, C}` minimum scores. Reserved until tiering exists. |
+| `pipeline.mode` | `dry-run` (default) or `assisted`. `automatic` is rejected: [safety.md](safety.md) requires approval for every submission. Reserved until applying exists. |
+| `pipeline.max_daily_applications` | Default 25. Reserved until applying exists. |
+
+`jsa discover` also reports counts per stage, exclusion reasons, validation failures, questions only you can
+answer, and the number of LLM calls (always 0 for the Python engine).
+
 ## Adapting to any field
 | Need | How |
 |---|---|

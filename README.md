@@ -1,5 +1,8 @@
 # Job Search Agent
 
+> Private extension of [Rlizeify/job-search-agent](https://github.com/Rlizeify/job-search-agent) (MIT, see
+> [LICENSE](LICENSE)). Plan and progress: [SPEC.md](SPEC.md), [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 A self-configuring job-search agent for Claude. It interviews you like a career strategist, saves what it learns as a structured profile, and installs a personal `/job-search` skill. From then on, it can do all of the following without you repeating your background:
 - find and score openings
 - evaluate any posting

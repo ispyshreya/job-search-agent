@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. It uses [Semantic Versioning](https://semver.org).
 A change to the profile format bumps `schema_version` and the major version, with a migration note here.
 
+## Unreleased
+- Optional profile keys: title synonyms, contract-to-hire, location region/residency/search_as, tier cutoffs and a
+  `pipeline` section. Existing profiles remain valid and need no migration.
+- Remote residency check and employment-type filter (both opt-in).
+- `jsa config show`, `jsa init --template`, and stage counts and open questions in `jsa discover`.
+- Fixed: IT phrases such as "remote desktop" or "hybrid cloud" no longer set a job's work arrangement.
+
 ## [0.1.0] - 2026-11-12
 ### Added
 - Onboarding skill (`job-search-setup`): an adaptive interview, resume/LinkedIn extraction, contradiction checks, strategy approval, and profile generation.

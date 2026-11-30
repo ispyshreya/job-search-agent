@@ -14,7 +14,7 @@ FINGERPRINTS = {
     "588689d0b0be56f9", "8c6bcd5f69a17744", "aed6be4b8fd0df11", "900fc3ec8970b44c", "827530c96eab4005",
     "bcb5bb964cf43146", "f15d2b1e1a487d65", "a8fe3f412d8f19be",
 }
-SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "build", "dist"}
+SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "build", "dist", ".venv", "venv"}
 TEXT_EXT = {".py", ".md", ".yaml", ".yml", ".json", ".toml", ".txt", ".tmpl", ".cfg", ".csv", ""}
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import jsonschema
 import yaml
 
-from . import paths
+from . import geo, paths
 
 REQUIRED_APPROVALS = [
     "submit_application", "send_message", "contact_person",
@@ -70,6 +70,17 @@ def validate(profile: dict) -> list[str]:
     for c in crit:
         if c["id"] not in BUILTIN_CRITERIA and not (c.get("positive_signals") or c.get("negative_signals")):
             errors.append(f"evaluation/criteria: custom criterion '{c['id']}' needs positive_signals or negative_signals")
+
+    if (profile.get("pipeline") or {}).get("mode") == "automatic":
+        errors.append("pipeline/mode: automatic isn't available, because docs/safety.md requires your approval for "
+                      "every submission. Use dry-run or assisted.")
+    cut = profile["evaluation"].get("tier_cutoffs")
+    if cut and not cut["S"] > cut["A"] > cut["B"] > cut["C"]:
+        errors.append("evaluation/tier_cutoffs: must decrease strictly (S > A > B > C)")
+    for loc in profile["objectives"].get("locations", []):
+        for key in ("region", "residency"):
+            if key in loc and not geo.state_code(loc[key]):
+                errors.append(f"objectives/locations: '{loc['name']}' {key} '{loc[key]}' isn't a US state")
 
     if profile["profile_status"] == "approved":
         blocking = [g for g in profile.get("gaps", []) if g.get("blocking")]
@@ -136,6 +147,18 @@ def mark_changed(path: Path, change: str) -> dict:
         prof["profile_status"] = "draft"
         prof["approved_at"] = None
     save(prof, path)
+    return prof
+
+
+def from_template(name: str, user_id: str, user_name: str) -> dict:
+    """A draft profile seeded from configuration/starter-<name>.yaml."""
+    folder = paths.ENGINE_ROOT / "configuration"
+    available = sorted(p.stem.removeprefix("starter-") for p in folder.glob("starter-*.yaml"))
+    if name not in available:
+        raise ValueError(f"Unknown template '{name}'. Available: {', '.join(available)}")
+    prof = load(folder / f"starter-{name}.yaml")
+    prof["user"].update(id=user_id, name=user_name)
+    prof["changelog"] = [{"date": dt.date.today().isoformat(), "change": f"Created from the {name} starter"}]
     return prof
 
 

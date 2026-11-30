@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from . import employment, geo
+
 STOP = {"and", "or", "of", "the", "a", "an", "for", "to", "in", "at", "with", "&", "-", "/", "i", "ii", "iii"}
 LEVEL_WORDS = [
     ("executive", r"\b(chief|ceo|cfo|coo|cto|cmo|president|evp|svp)\b"),
@@ -76,6 +78,12 @@ def _rule_text(rule: dict) -> str:
 
 # ---- built-in criteria: each returns (score 0..1 or None for unknown, explanation) ----
 
+def _norm_phrase(s: str) -> str:
+    s = (s or "").lower().replace("&", " and ")
+    s = re.sub(r"\bjr\b", "junior", re.sub(r"\bsr\b", "senior", s))
+    return " " + " ".join(re.findall(r"[a-z0-9+#]+", s)) + " "
+
+
 def c_title(job, prof):
     title = job.get("title", "")
     tl = title.lower()
@@ -88,6 +96,10 @@ def c_title(job, prof):
             ov = len(tt & _tokens(title)) / len(tt)
             if ov > best:
                 best, best_t = ov, t
+    for family, phrases in (prof["objectives"].get("title_synonyms") or {}).items():
+        for phrase in phrases:
+            if _norm_phrase(phrase) in _norm_phrase(title):
+                return 1.0, f"title matches '{phrase}' ({family.replace('_', ' ')})"
     if best_t is None or best == 0:
         return 0.0, "title doesn't resemble any target title"
     return round(best, 2), f"title partially matches '{best_t}' ({best:.0%} of its words)"
@@ -110,11 +122,28 @@ def c_content(job, prof):
     return score, "; ".join(parts) or "no preferred-work keywords found"
 
 
+def _is_remote(job) -> bool:
+    return job.get("work_arrangement") == "remote" or "remote" in (job.get("location") or "").lower()
+
+
+def remote_check(job, prof) -> tuple[str, str, str] | None:
+    """(state, status, reason) when the job is remote and the profile asks for a residency check."""
+    for loc in prof["objectives"].get("locations", []):
+        if loc["name"].lower() == "remote" and loc.get("residency") and _is_remote(job):
+            return (geo.state_code(loc["residency"]) or loc["residency"],
+                    *geo.remote_eligibility(job, loc["residency"]))
+    return None
+
+
 def _location_hit(job, loc):
     jl = (job.get("location") or "").lower()
     names = [loc["name"]] + loc.get("aliases", [])
     if loc["name"].lower() == "remote":
-        return job.get("work_arrangement") == "remote" or "remote" in jl
+        if not _is_remote(job):
+            return False
+        return not loc.get("residency") or geo.remote_eligibility(job, loc["residency"])[0] == "eligible"
+    if loc.get("region"):
+        return any(geo.mentions_place(job.get("location"), n, loc["region"]) for n in names)
     return any(n.lower() in jl for n in names if n)
 
 
@@ -131,6 +160,9 @@ def c_location(job, prof):
             w = weights.get(loc.get("priority", "acceptable"), 0.5)
             if best is None or w > best[0]:
                 best = (w, loc["name"])
+    check = remote_check(job, prof)
+    if not best and check and check[1] == "unknown":
+        return None, f"remote, but eligibility for {check[0]} residents isn't confirmed"
     if best:
         return best[0], f"in {best[1]} ({'primary' if best[0] == 1 else 'secondary' if best[0] == .75 else 'acceptable'} area)"
     reloc = prof["objectives"].get("relocation", {})
@@ -297,6 +329,16 @@ def evaluate(job: dict, prof: dict) -> dict:
                          ob.get("industries_avoid"))
     if bad_industry:
         excluded.append(f"industry you avoid: {', '.join(bad_industry)}")
+    wanted = ob.get("employment_types") or []
+    enforce_types = bool(wanted) and (prof.get("pipeline") or {}).get("enforce_employment_types", False)
+    types = employment.classify(job) if enforce_types else set()
+    if types and not types & set(wanted):
+        excluded.append(f"employment type not accepted: {', '.join(sorted(types))}")
+    check = remote_check(job, prof)
+    if check and any(_location_hit(job, l) for l in ob.get("locations", []) if l["name"].lower() != "remote"):
+        check = None  # also in a local area, so remote residency rules don't decide it
+    if check and check[1] == "ineligible":
+        excluded.append(f"remote role not open to {check[0]} residents: {check[2]}")
     for rule in ev.get("hard_filters", []):
         if rule_matches(rule, job):
             excluded.append(_rule_text(rule))
@@ -330,6 +372,11 @@ def evaluate(job: dict, prof: dict) -> dict:
     for key, missing, text in checks:
         if missing and key not in unknown_text:
             unknowns.append(text)
+
+    if enforce_types and not types:
+        unknowns.append("employment type: not stated in the posting")
+    if check and check[1] == "unknown":
+        unknowns.append(f"remote eligibility ({check[0]}): {check[2]}")
 
     raw = 10 * acc / total_w if total_w else 0.0
     weighted = raw

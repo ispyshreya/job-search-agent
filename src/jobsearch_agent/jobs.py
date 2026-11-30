@@ -92,8 +92,15 @@ def parse_travel(text: str | None) -> float | None:
     return max(vals) if vals else None
 
 
+# IT work that uses these words without saying where the job is done
+_IT_PHRASES = re.compile(
+    r"\bremote\s+(?:desktop|support|access|assistance|troubleshooting|users?|monitoring|management|tools?|servers?|"
+    r"connections?|sessions?|control|administration|sites?|offices?)\b|"
+    r"\bhybrid\s+(?:cloud|environments?|infrastructure|azure|networks?|identity|exchange|it|systems?|architecture)\b")
+
+
 def detect_arrangement(*texts: str | None) -> str:
-    blob = " ".join(t for t in texts if t).lower()
+    blob = " ".join(_IT_PHRASES.sub(" ", t.lower()) for t in texts if t)
     if not blob:
         return "unknown"
     if "hybrid" in blob:
