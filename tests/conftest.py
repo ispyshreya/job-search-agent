@@ -43,3 +43,11 @@ def install_example(name: str) -> str:
 def run_cli(*argv):
     from jobsearch_agent.cli import main
     main(list(argv))
+
+
+@pytest.fixture(autouse=True)
+def no_real_credential_store(monkeypatch):
+    """Tests never read or write the operating system's credential store."""
+    from jobsearch_agent import emailconfig
+    if hasattr(emailconfig, "_keyring"):
+        monkeypatch.setattr(emailconfig, "_keyring", lambda: None)

@@ -2,25 +2,44 @@
 
 All endpoints here are public, unauthenticated JSON APIs that employers publish
 for their own career pages. No scraping of login-walled sites, and no LinkedIn.
+Workday is read from its listing search only, so those jobs have no description.
 Each adapter returns raw dicts normalized to schemas/job.schema.json.
 """
 from __future__ import annotations
 
 import datetime as dt
-import json
-import urllib.error
-import urllib.request
+import re
+from concurrent.futures import ThreadPoolExecutor
 
-from . import jobs
+from . import jobs, net
 
-UA = "job-search-agent/0.1 (+https://github.com/job-search-agent)"
-TIMEOUT = 25
+WORKERS = 4
+_BOARD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%-]*")
+_WORKDAY_ID = re.compile(r"([a-z0-9-]+)\.(wd\d+)/([A-Za-z0-9_-]+)")
+WORKDAY_PAGE = 20
+WORKDAY_MAX_PAGES = 2  # per search
 
 
 def _get_json(url: str):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-        return json.loads(r.read().decode("utf-8"))
+    return net.default().get_json(url)
+
+
+def _post_json(url: str, body: dict):
+    return net.default().post_json(url, body)
+
+
+def valid_board_id(ats: str, board_id) -> bool:
+    return bool((_WORKDAY_ID if ats == "workday" else _BOARD_ID).fullmatch(str(board_id or "")))
+
+
+def _ids(source: str, posting, requisition=None) -> dict:
+    """ATS identifiers used to tell postings apart."""
+    out = {}
+    if posting not in (None, ""):
+        out["posting_id"] = f"{source}:{posting}"
+    if requisition not in (None, ""):
+        out["requisition_id"] = str(requisition)
+    return out
 
 
 def _iso(ts) -> str | None:
@@ -40,6 +59,7 @@ def greenhouse(token: str, company: str | None = None) -> list[dict]:
             "location": (j.get("location") or {}).get("name", ""), "url": j.get("absolute_url", ""),
             "posted_date": _iso(j.get("first_published") or j.get("updated_at")),
             "description": j.get("content", ""), "verified": True,
+            **_ids(f"greenhouse:{token}", j.get("id"), j.get("requisition_id")),
         }, source=f"greenhouse:{token}"))
     return out
 
@@ -58,7 +78,7 @@ def lever(company_slug: str, company: str | None = None) -> list[dict]:
                 (l.get("text", "") + "\n" + jobs.strip_html(l.get("content", ""))) for l in j.get("lists", [])),
             "work_arrangement": {"remote": "remote", "hybrid": "hybrid", "on-site": "onsite"}.get(
                 (j.get("workplaceType") or "").lower(), None),
-            "verified": True,
+            "verified": True, **_ids(f"lever:{company_slug}", j.get("id")),
         }
         if sal.get("min") or sal.get("max"):
             raw.update(pay_min=sal.get("min"), pay_max=sal.get("max"), pay_currency=sal.get("currency"),
@@ -78,7 +98,7 @@ def ashby(org: str, company: str | None = None) -> list[dict]:
             "posted_date": _iso(j.get("publishedAt")), "description": j.get("descriptionPlain") or j.get("descriptionHtml", ""),
             "work_arrangement": "remote" if j.get("isRemote") else {"Remote": "remote", "Hybrid": "hybrid", "OnSite": "onsite"}.get(j.get("workplaceType")),
             "pay_text": comp.get("compensationTierSummary") or comp.get("scrapeableCompensationSalarySummary"),
-            "verified": True,
+            "verified": True, **_ids(f"ashby:{org}", j.get("id")),
         }
         out.append(jobs.normalize(raw, source=f"ashby:{org}"))
     return out
@@ -96,7 +116,7 @@ def smartrecruiters(company_id: str, company: str | None = None, with_details: b
                 secs = (d.get("jobAd") or {}).get("sections") or {}
                 desc = "\n".join(jobs.strip_html((secs.get(k) or {}).get("text", "")) for k in
                                  ("jobDescription", "qualifications", "additionalInformation"))
-            except (urllib.error.URLError, TimeoutError, ValueError):
+            except Exception:  # details are optional; keep the listing
                 desc = ""
         out.append(jobs.normalize({
             "title": j.get("name", ""), "company": company or (j.get("company") or {}).get("name") or company_id,
@@ -104,11 +124,84 @@ def smartrecruiters(company_id: str, company: str | None = None, with_details: b
             "work_arrangement": "remote" if loc.get("remote") else None,
             "url": f"https://jobs.smartrecruiters.com/{company_id}/{j.get('id')}",
             "posted_date": _iso(j.get("releasedDate")), "description": desc, "verified": True,
+            **_ids(f"smartrecruiters:{company_id}", j.get("id"), j.get("refNumber")),
         }, source=f"smartrecruiters:{company_id}"))
     return out
 
 
-ADAPTERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
+def workday_date(text: str | None) -> str | None:
+    """'Posted 5 Days Ago' -> an ISO date. '30+ days' counts as 31."""
+    t = (text or "").lower()
+    if "today" in t:
+        days = 0
+    elif "yesterday" in t:
+        days = 1
+    else:
+        m = re.search(r"(\d+)(\+?)\s*days? ago", t)
+        if not m:
+            return None
+        days = int(m.group(1)) + (1 if m.group(2) else 0)
+    return (dt.date.today() - dt.timedelta(days=days)).isoformat()
+
+
+def _workday_location(text: str, path: str) -> str:
+    """Listing location, filled out from the posting path (/job/Miami-FL/...) when it names no state."""
+    text = (text or "").strip()
+    parts = path.strip("/").split("/")
+    if len(parts) < 3 or re.search(r",\s*[A-Z]{2}\b|remote", text, re.I):
+        return text
+    place = re.sub(r"-+", " ", parts[1]).strip()
+    place = re.sub(r" ([A-Z]{2})$", r", \1", place)
+    if not text or re.fullmatch(r"\d+ locations?", text, re.I):
+        return place
+    return text if place.lower() in text.lower() else f"{text}; {place}"
+
+
+def workday(board: str, company: str | None = None, queries: list[str] | None = None) -> list[dict]:
+    tenant, shard, site = _WORKDAY_ID.fullmatch(board).groups()
+    host = f"https://{tenant}.{shard}.myworkdayjobs.com"
+    url = f"{host}/wday/cxs/{tenant}/{site}/jobs"
+    found: dict[str, dict] = {}
+    for query in queries or [""]:
+        total = 0
+        for page in range(WORKDAY_MAX_PAGES):
+            offset = page * WORKDAY_PAGE
+            try:
+                data = _post_json(url, {"appliedFacets": {}, "limit": WORKDAY_PAGE, "offset": offset,
+                                        "searchText": query[:100]})
+            except Exception as e:
+                if found:
+                    raise Partial(list(found.values()), e) from e
+                raise
+            total = total or data.get("total", 0)  # later pages report 0
+            items = data.get("jobPostings", [])
+            for j in items:
+                path = j.get("externalPath") or ""
+                if not path.startswith("/job/") or not j.get("title") or path in found:
+                    continue
+                req = next((b for b in j.get("bulletFields") or []
+                            if re.fullmatch(r"[A-Za-z]{0,6}[-_]?\d{3,}[-_A-Za-z0-9]*", str(b))), None)
+                found[path] = jobs.normalize({
+                    "title": j["title"], "company": company or tenant, "url": f"{host}/{site}{path}",
+                    "location": _workday_location(j.get("locationsText"), path),
+                    "posted_date": workday_date(j.get("postedOn")), "description": "", "verified": False,
+                    **_ids(f"workday:{board}", path.rsplit("/", 1)[-1], req),
+                }, source=f"workday:{board}")
+            if not items or offset + WORKDAY_PAGE >= total:
+                break
+    return list(found.values())
+
+
+class Partial(Exception):
+    """A source failed part-way; `found` holds what was read before that."""
+
+    def __init__(self, found: list[dict], cause: Exception):
+        super().__init__(str(cause))
+        self.found, self.cause = found, cause
+
+
+ADAPTERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters,
+            "workday": workday}
 
 
 def fetch_source(src: dict) -> tuple[list[dict], str | None]:
@@ -116,12 +209,33 @@ def fetch_source(src: dict) -> tuple[list[dict], str | None]:
     fn = ADAPTERS.get(src["type"])
     if not fn:
         return [], f"{src['type']} sources are handled by Claude (web search / browser), not the CLI"
+    label = f"{src['type']}:{src.get('id')}"
+    if not valid_board_id(src["type"], src.get("id")):
+        return [], f"{label} has a missing or invalid board id"
+    extra = {"queries": src.get("queries")} if src["type"] == "workday" else {}
     try:
-        return fn(src["id"], src.get("name")), None
-    except urllib.error.HTTPError as e:
-        return [], f"{src['type']}:{src.get('id')} returned HTTP {e.code} (wrong board id?)"
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
-        return [], f"{src['type']}:{src.get('id')} failed: {e}"
+        return fn(src["id"], src.get("name"), **extra), None
+    except Partial as p:
+        return p.found, f"{label} {_explain(p.cause)}; results are incomplete"
+    except Exception as e:  # one source must never stop the run, whatever it returns
+        return [], f"{label} {_explain(e)}"
+
+
+def _explain(error: Exception) -> str:
+    if isinstance(error, net.StatusError):
+        if error.code == 429:
+            return "was rate limited (HTTP 429); try again later"
+        hint = " (wrong board id?)" if error.code == 404 else ""
+        return f"returned HTTP {error.code}{hint}"
+    return f"failed: {type(error).__name__}: {str(error)[:200]}"
+
+
+def fetch_all(sources: list[dict], workers: int = WORKERS) -> list[tuple[dict, list[dict], str | None]]:
+    """Fetch sources a few at a time. Results keep the order of `sources`."""
+    if not sources:
+        return []
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return [(src, *result) for src, result in zip(sources, pool.map(fetch_source, sources))]
 
 
 def recent(job: dict, days: int | None) -> bool:

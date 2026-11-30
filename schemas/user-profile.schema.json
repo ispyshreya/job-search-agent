@@ -73,6 +73,8 @@
             "title": {"type": "string"}, "employer": {"type": "string"},
             "start": {"type": ["string", "null"]}, "end": {"type": ["string", "null"]},
             "location": {"type": "string"}, "summary": {"type": "string"},
+            "title_history": {"type": "array", "items": {"type": "string"}, "description": "Formal titles held with this employer, oldest first."},
+            "resume_title": {"type": "string", "description": "Title shown on resumes if it differs. `title` stays the official one for applications and background checks."},
             "fact_ids": {"type": "array", "items": {"type": "string"}}
           }}},
         "facts": {
@@ -227,8 +229,8 @@
         "sources": {"type": "array", "items": {
           "type": "object", "required": ["type"], "additionalProperties": false,
           "properties": {
-            "type": {"enum": ["greenhouse", "lever", "ashby", "smartrecruiters", "career_page", "job_board", "web_search", "manual"]},
-            "id": {"type": "string", "description": "Board token / org slug for ATS sources."},
+            "type": {"enum": ["greenhouse", "lever", "ashby", "smartrecruiters", "workday", "career_page", "job_board", "web_search", "manual"]},
+            "id": {"type": "string", "description": "Board token / org slug for ATS sources. Workday: <tenant>.wd<N>/<site>."},
             "name": {"type": "string"},
             "url": {"type": "string"},
             "notes": {"type": "string"},
@@ -237,7 +239,18 @@
         }},
         "job_boards": {"type": "array", "items": {"enum": ["linkedin", "indeed", "glassdoor", "ziprecruiter", "wellfound", "usajobs", "dice", "builtin", "idealist", "handshake"]},
           "description": "Boards for which click-through search links are generated. The agent never scrapes or automates LinkedIn."},
-        "frequency": {"enum": ["on_demand", "daily", "weekdays", "weekly"]}
+        "frequency": {"enum": ["on_demand", "daily", "weekdays", "weekly"]},
+        "use_company_registry": {"type": "boolean", "default": false, "description": "Record employers and let `jsa discover` read their public boards too."},
+        "email_alerts": {
+          "type": "object", "additionalProperties": false,
+          "description": "Optional job-alert mailbox. Never put a password here: it comes from JSA_IMAP_PASSWORD.",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "address": {"type": "string"},
+            "host": {"enum": ["imap.gmail.com"]},
+            "folder": {"type": "string"}
+          }
+        }
       }
     },
 

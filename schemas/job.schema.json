@@ -7,6 +7,8 @@
   "required": ["title", "company"],
   "properties": {
     "id": {"type": "string", "description": "Stable dedup key (see jsa.tracker.job_key)."},
+    "posting_id": {"type": "string", "description": "ATS posting id, as <ats>:<board>:<id>."},
+    "requisition_id": {"type": "string", "description": "Employer requisition number, when the board states it."},
     "title": {"type": "string"},
     "company": {"type": "string"},
     "location": {"type": "string"},

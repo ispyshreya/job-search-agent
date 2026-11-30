@@ -187,6 +187,10 @@ def summary_markdown(prof: dict) -> str:
         out.append(f"- Credential: {c['name']} ({c.get('status', 'active')})")
     for p in bg.get("positions", []):
         out.append(f"- {p['title']}, {p['employer']} ({p.get('start') or '?'} to {p.get('end') or 'present'})")
+        if p.get("title_history"):
+            out.append(f"  - formal titles: {' → '.join(p['title_history'])}")
+        if p.get("resume_title"):
+            out.append(f"  - shown on resumes as: {p['resume_title']} (applications use the title above)")
     facts = bg.get("facts", [])
     out.append(f"- Accomplishments ({len(facts)}). Only ✓ items are used in resumes, letters and answers; "
                "confirm or correct any marked ?:")
