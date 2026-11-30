@@ -1,0 +1,60 @@
+# Employer job boards to start discovery from. Add them to your registry with:
+#   python jsa.py --user <id> companies seed
+#
+# "Verified" means: on verified_on the engine read the board's public listing, and the employer's identity
+# showed in the board address, the name the API returned, the postings' own web domain, or their text.
+# It does not mean the employer is hiring for your role today. To stop reading one, set enabled: false on its
+# entry in your companies.json.
+boards:
+  # --- South Florida presence ---
+  - {name: University of Miami, ats: workday, id: umiami.wd1/UMCareerStaff, verified_on: "2026-11-30",
+     evidence: "https://umiami.wd1.myworkdayjobs.com/UMCareerStaff"}
+  - {name: Lennar, ats: workday, id: lennar.wd1/Lennar_Jobs, verified_on: "2026-11-30",
+     evidence: "https://lennar.wd1.myworkdayjobs.com/Lennar_Jobs"}
+  - {name: Florida Atlantic University, ats: workday, id: fau.wd1/FAU, verified_on: "2026-11-30",
+     evidence: "https://fau.wd1.myworkdayjobs.com/FAU"}
+  - {name: Palm Beach State College, ats: workday, id: palmbeachstate.wd1/external, verified_on: "2026-11-30",
+     evidence: "https://palmbeachstate.wd1.myworkdayjobs.com/external"}
+  - {name: ModMed, ats: workday, id: modmed.wd501/ModMed12, verified_on: "2026-11-30",
+     evidence: "https://modmed.wd501.myworkdayjobs.com/ModMed12"}
+  - {name: SBA Communications, ats: workday, id: sbasite.wd5/SBA_Communications_Careers, verified_on: "2026-11-30",
+     evidence: "https://sbasite.wd5.myworkdayjobs.com/SBA_Communications_Careers"}
+  - {name: Ryder, ats: workday, id: ryder.wd5/RyderCareers, verified_on: "2026-11-30",
+     evidence: "https://ryder.wd5.myworkdayjobs.com/RyderCareers"}
+  - {name: AutoNation, ats: workday, id: autonation.wd5/Careers, verified_on: "2026-11-30",
+     evidence: "https://autonation.wd5.myworkdayjobs.com/Careers"}
+  - {name: ChenMed, ats: workday, id: chenmed.wd1/ChenMed, verified_on: "2026-11-30",
+     evidence: "https://chenmed.wd1.myworkdayjobs.com/ChenMed"}
+  - {name: Kaseya, ats: greenhouse, id: kaseya, verified_on: "2026-11-30", evidence: "https://www.kaseya.com/careers/"}
+  - {name: NinjaOne, ats: greenhouse, id: ninjaone, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/ninjaone"}
+  - {name: KnowBe4, ats: greenhouse, id: knowbe4, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/knowbe4"}
+  # IT services and outsourcing firm: expect contract roles at client sites.
+  - {name: Stefanini, ats: smartrecruiters, id: Stefanini1, verified_on: "2026-11-30",
+     evidence: "https://jobs.smartrecruiters.com/Stefanini1"}
+
+  # --- Security and IT employers with US remote roles (eligibility is checked per posting) ---
+  - {name: Huntress, ats: greenhouse, id: huntress, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/huntress"}
+  - {name: Expel, ats: greenhouse, id: expel, verified_on: "2026-11-30", evidence: "https://expel.com/"}
+  - {name: Deepwatch, ats: greenhouse, id: deepwatchinc, verified_on: "2026-11-30",
+     evidence: "https://www.deepwatch.com/"}
+  - {name: CyberSheath, ats: greenhouse, id: cybersheath, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/cybersheath"}
+  - {name: NISC, ats: greenhouse, id: nisc, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/nisc"}
+  - {name: Tanium, ats: greenhouse, id: tanium, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/tanium"}
+  - {name: Abnormal, ats: greenhouse, id: abnormalsecurity, verified_on: "2026-11-30",
+     evidence: "https://abnormal.ai/"}
+  - {name: Volexity, ats: greenhouse, id: volexity, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/volexity"}
+  - {name: Osano, ats: greenhouse, id: osano, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/osano"}
+  - {name: Life360, ats: greenhouse, id: life360, verified_on: "2026-11-30",
+     evidence: "https://job-boards.greenhouse.io/life360"}
+  - {name: Vanta, ats: ashby, id: vanta, verified_on: "2026-11-30", evidence: "https://jobs.ashbyhq.com/vanta"}
+  - {name: Drata, ats: ashby, id: drata, verified_on: "2026-11-30", evidence: "https://jobs.ashbyhq.com/drata"}
+  - {name: Secureframe, ats: ashby, id: secureframe, verified_on: "2026-11-30",
+     evidence: "https://jobs.ashbyhq.com/secureframe"}

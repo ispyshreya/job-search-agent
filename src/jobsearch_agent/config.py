@@ -75,6 +75,13 @@ def settings(prof: dict) -> list[dict]:
     put("search.frequency", s.get("frequency", "on_demand"), "reserved",
         "the engine doesn't schedule anything; unattended runs are checked in a later Phase before use")
 
+    put("search.use_company_registry", bool(s.get("use_company_registry")), "enforced",
+        "`jsa discover` records employers and also reads their public boards")
+    mail = s.get("email_alerts") or {}
+    reading = bool(mail.get("enabled") and prof["permissions"].get("may_read_email"))
+    put("search.email_alerts", {"enabled": bool(mail.get("enabled"))}, "enforced" if reading else "inactive",
+        "`jsa email fetch` reads job alerts, read-only" if reading
+        else "off: needs enabled: true here and permissions.may_read_email: true")
     put("evaluation.recommend_threshold", ev.get("recommend_threshold", 6), "enforced",
         "`jsa discover --add` tracks jobs at or above it")
     put("evaluation.strong_match_threshold", ev.get("strong_match_threshold", 8), "enforced", "sets the 'strong' verdict")

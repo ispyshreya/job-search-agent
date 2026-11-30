@@ -114,6 +114,8 @@ search:
   sources: []                    # e.g. - {type: greenhouse, id: <board-token>, name: Company}
   job_boards: [linkedin, indeed]
   frequency: on_demand
+  use_company_registry: true     # remember employers and read their public boards too
+  email_alerts: {enabled: false}  # optional; the password is never stored here (see docs/integrations.md)
 
 application:
   resume: {tailoring: light}

@@ -13,7 +13,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 BASE_COLUMNS = ["id", "date_found", "company", "role", "location", "work_arrangement", "url", "source",
                 "posted_date", "deadline", "pay", "years_required", "rule_score", "fit_score", "why_fit",
-                "verified", "status", "status_date", "next_action", "next_action_date", "contact", "notes"]
+                "verified", "status", "status_date", "next_action", "next_action_date", "contact", "notes",
+                "posting_id", "requisition_id", "possible_duplicate_of"]
 STATUSES = ["new", "drafted", "ready-to-submit", "applied", "interviewing", "offer", "accepted",
             "closed", "withdrawn", "on-hold", "skipped", "needs-user"]
 OPEN_STATUSES = {"new", "drafted", "ready-to-submit", "applied", "interviewing", "offer", "on-hold", "needs-user"}
@@ -44,6 +45,49 @@ def norm_title(title: str | None) -> str:
 def job_key(company: str, title: str, location: str | None = None) -> str:
     base = f"{norm_company(company)}|{norm_title(title)}|{norm_title(location or '')}"
     return hashlib.sha1(base.encode()).hexdigest()[:12]
+
+
+def as_row(job: dict) -> dict:
+    """The fields matching looks at, from either a job or a tracker row."""
+    return {"id": job.get("id") or "", "company": job.get("company", ""),
+            "role": job.get("title") or job.get("role", ""), "location": job.get("location") or "",
+            "url": job.get("url") or "", "posting_id": job.get("posting_id") or "",
+            "requisition_id": str(job.get("requisition_id") or "")}
+
+
+def match(rows: list[dict], job: dict) -> tuple[dict | None, dict | None]:
+    """(the same posting, or None; a row that merely looks similar, or None).
+
+    ATS posting or requisition id decides first, then canonical URL. Company, title and location alone never
+    merge two entries that carry identifiers; they only flag a possible duplicate.
+    """
+    new = as_row(job)
+    url = norm_url(new["url"])
+    company, title, place = norm_company(new["company"]), norm_title(new["role"]), norm_title(new["location"])
+    similar = None
+    for r in rows:
+        r_company, r_title = norm_company(r.get("company")), norm_title(r.get("role"))
+        r_place = norm_title(r.get("location"))
+        looks_alike = (r_company, r_title) == (company, title) and (not place or not r_place or place == r_place)
+        pid, r_pid = new["posting_id"], r.get("posting_id") or ""
+        req, r_req = new["requisition_id"], r.get("requisition_id") or ""
+        if pid and pid == r_pid:
+            return r, None
+        if req and req == r_req and company == r_company and title == r_title and place == r_place:
+            return r, None
+        two_postings = pid and r_pid and pid.rsplit(":", 1)[0] == r_pid.rsplit(":", 1)[0]
+        two_requisitions = req and r_req and req != r_req and company == r_company
+        if not (two_postings or two_requisitions):
+            if url and norm_url(r.get("url")) == url:
+                return r, None
+            if new["id"] and r.get("id") == new["id"]:
+                return r, None
+            anonymous = not any((url, pid, req, r.get("url"), r_pid, r_req))
+            if anonymous and (r_company, r_title, r_place) == (company, title, place):
+                return r, None
+        if looks_alike:
+            similar = similar or r
+    return None, similar
 
 
 class Tracker:
@@ -81,18 +125,7 @@ class Tracker:
 
     # -- lookups --
     def find_duplicate(self, job: dict) -> dict | None:
-        url = norm_url(job.get("url"))
-        key = job.get("id") or job_key(job.get("company", ""), job.get("title") or job.get("role", ""), job.get("location"))
-        ct = (norm_company(job.get("company")), norm_title(job.get("title") or job.get("role")))
-        for r in self.rows:
-            if url and norm_url(r.get("url")) == url:
-                return r
-            if r.get("id") == key:
-                return r
-            if (norm_company(r.get("company")), norm_title(r.get("role"))) == ct and \
-                    (not job.get("location") or not r.get("location") or norm_title(r["location"]) == norm_title(job["location"])):
-                return r
-        return None
+        return match(self.rows, job)[0]
 
     def get(self, row_id: str) -> dict:
         for r in self.rows:
@@ -102,8 +135,8 @@ class Tracker:
 
     # -- mutations --
     def add(self, job: dict, evaluation: dict | None = None, status: str = "new") -> tuple[dict, bool]:
-        """Add a job. Returns (row, created). Never adds duplicates."""
-        dup = self.find_duplicate(job)
+        """Add a job. Returns (row, created). Never adds duplicates; similar entries are flagged."""
+        dup, similar = match(self.rows, job)
         if dup:
             return dup, False
         today = dt.date.today().isoformat()
@@ -111,8 +144,13 @@ class Tracker:
         if not pay and (job.get("pay_min") or job.get("pay_max")):
             pay = f"{job.get('pay_min') or ''}-{job.get('pay_max') or ''} {job.get('pay_period') or ''}".strip()
         row = {c: "" for c in self.columns}
+        base = job.get("id") or job_key(job.get("company", ""), job.get("title", ""), job.get("location"))
+        taken, row_id, n = {r.get("id") for r in self.rows}, base, 1
+        while row_id in taken:
+            n += 1
+            row_id = f"{base}-{n}"
         row.update({
-            "id": job.get("id") or job_key(job.get("company", ""), job.get("title", ""), job.get("location")),
+            "id": row_id,
             "date_found": today, "company": job.get("company", ""), "role": job.get("title", ""),
             "location": job.get("location", ""), "work_arrangement": job.get("work_arrangement", ""),
             "url": job.get("url", ""), "source": job.get("source", ""), "posted_date": job.get("posted_date") or "",
@@ -120,6 +158,8 @@ class Tracker:
             "years_required": "" if job.get("years_required") is None else f"{job['years_required']:g}",
             "verified": "yes" if job.get("verified") else "unverified",
             "status": status, "status_date": today,
+            "posting_id": job.get("posting_id") or "", "requisition_id": str(job.get("requisition_id") or ""),
+            "possible_duplicate_of": similar.get("id", "") if similar else "",
         })
         if evaluation:
             row["rule_score"] = str(evaluation["rule_score"])

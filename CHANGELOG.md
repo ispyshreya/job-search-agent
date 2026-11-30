@@ -8,6 +8,21 @@ A change to the profile format bumps `schema_version` and the major version, wit
   `pipeline` section. Existing profiles remain valid and need no migration.
 - Remote residency check and employment-type filter (both opt-in).
 - `jsa config show`, `jsa init --template`, and stage counts and open questions in `jsa discover`.
+- Job-board requests use httpx with retries, per-host spacing and an allowlist of public API hosts; a failing
+  source never stops a run.
+- Duplicates are decided by ATS posting or requisition id, then URL. Lookalikes are flagged, no longer merged.
+- `jsa alerts import` (saved .eml files), `jsa review list`, `jsa companies`, `jsa email status`.
+- Offline link safety checks and a company registry. New dependency: httpx (retries, timeouts, mockable transport).
+- Workday sources (read-only listing search) with shared request pacing; `jsa companies seed` with a verified list.
+- `jsa email setup|fetch|forget`: optional read-only Gmail import; password from the OS credential store or an
+  environment variable. New optional dependency: keyring (keeps the password out of files and shell history).
+- `jsa review resolve`: follows non-board alert links under the rules in docs/safety.md.
+- docs/safety.md: data-handling section now covers Workday listings, link following, read-only email and the
+  credential store. Submission safeguards unchanged.
+- Rate limits: one Workday request at a time with 5-second spacing and a per-run budget, `Retry-After` honoured,
+  persistent suspension after repeated limits, cached listings.
+- Run logs no longer include alert-link host names or email file names. Tests are blocked from the network.
+- Fixed: `draft-check` flagged dates that matched the profile when a newline or tab followed them.
 - Fixed: IT phrases such as "remote desktop" or "hybrid cloud" no longer set a job's work arrangement.
 
 ## [0.1.0] - 2026-11-12

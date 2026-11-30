@@ -19,7 +19,8 @@ CREDENTIALS = ["MBA", "PhD", "Ph.D", "MD", "JD", "CPA", "PMP", "CFA", "RN", "BSN
 
 
 def _norm_num(tok: str) -> str:
-    t = tok.lower().replace(",", "").replace("$", "").replace("£", "").replace("€", "").replace(" ", "")
+    t = "".join(tok.lower().split())  # a trailing newline or tab isn't part of the number
+    t = t.replace(",", "").replace("$", "").replace("£", "").replace("€", "")
     t = t.replace("percent", "%").replace("million", "m").replace("billion", "b").rstrip("+")
     if t.endswith(".0"):
         t = t[:-2]

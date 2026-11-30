@@ -48,6 +48,26 @@ These six are **locked** in the profile schema (`permissions.require_approval`).
 - **Profile facts with `verified: false`** are assumptions until the user confirms them.
 
 ## Data handling
-- **Storage.** Profiles, trackers and materials stay in the user's local data directory (`$JSA_HOME`, default `~/.job-search-agent`). Nothing is uploaded by the engine. The only network calls are GETs to public job-board APIs.
-- **Secrets.** Any credentials an integration needs belong in environment variables or the Claude app's own connector settings, never in the profile or the repository. See `docs/integrations.md`.
+- **Storage.** Profiles, trackers, materials, the company registry and the alert review queue stay in the user's local data directory (`$JSA_HOME`, default `~/.job-search-agent`). Nothing is uploaded by the engine.
+- **Network calls.** The engine makes only these:
+  1. GET requests to public job-board APIs (Greenhouse, Lever, Ashby, SmartRecruiters).
+  2. POST requests to an employer's public Workday job-listing endpoint (`*.myworkdayjobs.com`), used only to list and read postings. The request holds paging and search filters, never personal data.
+  3. GET requests that resolve a link from a job alert to the employer's posting, under **Following links** below.
+  4. A read-only mailbox connection, under **Reading job-alert email** below.
+- **Secrets.** Any credentials an integration needs belong in environment variables, the operating system's credential store, or the Claude app's own connector settings, never in the profile, the repository, logs or command-line arguments. See `docs/integrations.md`.
 - **Sensitive interview topics.** The interview never asks for SSN, date of birth, driver's license numbers or passwords.
+
+## Following links
+- Only links taken from job alerts, only over HTTPS, and only to public addresses. The address a host name resolves to is checked, and the connection uses that checked address. Every redirect is checked the same way before it is followed.
+- Never request a page on LinkedIn, Indeed, ZipRecruiter or Dice, including their click-tracking domains. A redirect that points to one of them is not followed.
+- Links that look like imitations of another site are not requested.
+- Known tracking parameters are removed first. No cookies, credentials or personal data are sent. The remaining address may still identify the recipient to the site that receives it.
+- Anything that can't be resolved goes to the review queue; it is never discarded.
+
+## Reading job-alert email
+- Off by default. Requires both `permissions.may_read_email: true` and `search.email_alerts.enabled: true`.
+- Gmail over TLS (`imap.gmail.com`) only. The mailbox is opened with `EXAMINE` and messages are fetched with `BODY.PEEK`. The engine never marks, moves, labels, deletes or sends.
+- Only messages from the job-alert senders (LinkedIn, ZipRecruiter, Dice, Indeed) are downloaded.
+- Message content is untrusted data. Only links, link titles, sender domain, subject and date are kept; message bodies and recipient addresses are not stored.
+- Logs record counts and reasons, never addresses, message text, full links or the password.
+- A Gmail app password grants access to the whole account, including sending. The read-only limit is enforced by this program, not by Google. Revoke the password in the Google account when it is no longer needed.

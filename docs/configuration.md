@@ -68,6 +68,10 @@ All of these are optional. A profile without them behaves as before.
 | `objectives.employment_types` | `full_time`, `part_time`, `contract`, `contract_to_hire`, `temporary`, `internship`, `freelance`. |
 | `pipeline.enforce_employment_types` | `true` excludes postings that state another type. Unstated types are flagged, not excluded. |
 | `evaluation.tier_cutoffs` | `{S, A, B, C}` minimum scores. Reserved until tiering exists. |
+| `search.use_company_registry` | `true` records employers in `companies.json`, and `jsa discover` also reads boards learned from job alerts. Set `enabled: false` on an entry there to stop reading it. |
+| `search.email_alerts` | `{enabled, address, host, folder}`. Optional, off by default, never holds a password. Reading also needs `permissions.may_read_email`; see [integrations.md](integrations.md). |
+| `search.sources[].type: workday` | `id: <tenant>.wd<N>/<site>`. Read-only listing search using `search.queries`. |
+| `background.positions[].resume_title`, `title_history` | Heading shown on resumes, and the formal titles held. `title` stays the official one for applications and background checks. Nothing reads these yet. |
 | `pipeline.mode` | `dry-run` (default) or `assisted`. `automatic` is rejected: [safety.md](safety.md) requires approval for every submission. Reserved until applying exists. |
 | `pipeline.max_daily_applications` | Default 25. Reserved until applying exists. |
 

@@ -55,6 +55,14 @@ def history_path(user_id: str) -> Path:
     return user_dir(user_id) / "history.jsonl"
 
 
+def companies_path(user_id: str) -> Path:
+    return user_dir(user_id) / "companies.json"
+
+
+def review_queue_path(user_id: str) -> Path:
+    return user_dir(user_id) / "review-queue" / "alerts.jsonl"
+
+
 def claude_skills_dir() -> Path:
     """Personal Claude skills directory (overridable for tests)."""
     env = os.environ.get("JSA_SKILLS_DIR")
