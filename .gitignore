@@ -6,8 +6,48 @@ build/
 dist/
 .venv/
 venv/
-# secrets and personal data: never commit
+
+# Private data: never commit. (`git add -f` would bypass these rules; don't.)
+# credentials
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*token*.json
+credentials*.json
+client_secret*.json
+# personal profiles and the data directory
+profile.yaml
+*.profile.yaml
 *.local.yaml
 users/
 .job-search-agent/
+# resumes and generated applications
+*.pdf
+*.docx
+*.doc
+documents/
+materials/
+reports/
+backups/
+# trackers and databases
+tracker*.csv
+history.jsonl
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+# email contents and review queues
+*.eml
+*.mbox
+*.msg
+emails/
+alerts/
+review-queue/
+# labeled personal datasets (harness code stays tracked)
+tests/eval/data/
+tests/eval/labels*
+*.labeled.*

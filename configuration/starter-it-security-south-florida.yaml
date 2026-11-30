@@ -1,0 +1,140 @@
+# Starter search settings: entry-level IT and security, South Florida plus remote roles open to Florida.
+# Create your copy with:
+#   python jsa.py init --user me --name "Your Name" --template it-security-south-florida
+# Edit the copy in the data folder (never this file), then check it with `jsa config show`.
+# It holds search preferences only: no contact details, history or resume content.
+
+schema_version: 1
+profile_status: draft
+approved_at: null
+
+user:
+  id: me
+  name: Your Name
+  location: {region: FL, country: US}
+
+background:
+  summary: ""
+  years_experience: null
+  education: []
+  certifications: []
+  licenses: []
+  skills: {}
+  positions: []
+  facts: []
+  documents: []
+
+pipeline:
+  mode: dry-run                  # dry-run | assisted
+  max_daily_applications: 25
+  enforce_employment_types: true
+
+objectives:
+  summary: Entry-level IT support or security role in South Florida, or remote and open to Florida residents.
+  target_titles: [IT Support Specialist, Help Desk Technician]
+  # Any phrase below in a job title counts as a full title match. Add, remove or rename families freely.
+  title_synonyms:
+    help_desk: [help desk, helpdesk, tier 1 support]
+    service_desk: [service desk, servicedesk]
+    desktop_support: [desktop support, deskside support, desk side support, end user support, desktop technician]
+    it_specialist_technician: [IT specialist, IT technician, IT support, information technology specialist,
+      information technology technician]
+    technical_support: [technical support, tech support]
+    application_support: [application support, applications support]
+    soc_analyst_1: [SOC analyst I, SOC analyst 1, tier 1 SOC analyst, SOC analyst tier 1, junior SOC analyst,
+      associate SOC analyst, security operations analyst I, security operations center analyst I]
+    junior_security_analyst: [junior security analyst, junior cybersecurity analyst, junior information security analyst,
+      associate security analyst, security analyst I, cybersecurity analyst I, information security analyst I]
+    noc_technician: [NOC technician, NOC analyst, network operations center technician, network operations technician]
+    network_support: [network support, network technician]
+    junior_sysadmin: [junior sysadmin, junior systems administrator, junior system administrator,
+      associate systems administrator, systems administrator I, system administrator I, junior IT administrator]
+    it_operations: [IT operations, IT ops, information technology operations]
+    iam_access_analyst: [IAM analyst, access analyst, identity and access management analyst,
+      identity access management analyst, access management analyst, identity analyst]
+    grc_risk_compliance: [GRC analyst, IT risk analyst, IT compliance analyst, technology risk analyst,
+      security compliance analyst]
+  title_keywords_exclude: [senior, sr, lead, principal, manager, director, architect, vice president, III, IV]
+  employment_types: [full_time, contract, contract_to_hire]
+  work_arrangements: [remote, hybrid, onsite]
+  seniority: {levels: [entry, associate], max_years_required: 3, stretch_years: 2}
+  companies_avoid: []
+  industries_avoid: []
+  content_keywords:
+    prefer: [troubleshooting, ticketing, active directory, microsoft 365, incident, endpoint, networking, SIEM,
+      access management]
+    avoid: [door-to-door, commission only]
+  # `region` stops same-named cities elsewhere ("Weston, MA") from counting as local.
+  locations:
+    # Not a complete city list. Add any city you see scored "outside target areas" to your copy's aliases.
+    - name: Broward
+      region: FL
+      priority: primary
+      search_as: "Broward County, FL"
+      aliases: [South Florida, Fort Lauderdale, Ft. Lauderdale, Ft Lauderdale, Hollywood, Pembroke Pines, Miramar,
+        Coral Springs, Pompano Beach, Davie, Plantation, Sunrise, Weston, Lauderhill, Tamarac, Margate, Oakland Park,
+        Hallandale Beach, Dania Beach, Cooper City, Parkland, Lauderdale Lakes, North Lauderdale, Wilton Manors,
+        Lighthouse Point]
+    - name: Palm Beach
+      region: FL
+      priority: primary
+      search_as: "Palm Beach County, FL"
+      aliases: [Boca Raton, Boynton Beach, Delray Beach, Jupiter, Wellington, Lake Worth, Greenacres, Belle Glade]
+    - name: Miami-Dade
+      region: FL
+      priority: primary
+      search_as: "Miami-Dade County, FL"
+      aliases: [Miami, Hialeah, Doral, Coral Gables, Homestead, Aventura, Miami Gardens, Miami Lakes, Kendall, Medley,
+        Sweetwater, Cutler Bay, Opa-locka, Key Biscayne, Sunny Isles Beach]
+    - name: Remote
+      priority: primary
+      remote_scope: United States
+      residency: FL              # closed to Florida -> excluded; unclear -> flagged for you to check
+  compensation: {currency: USD, period: year, base_min: null, base_target: null}
+
+evaluation:
+  recommend_threshold: 6
+  strong_match_threshold: 8
+  tier_cutoffs: {S: 8.5, A: 7.5, B: 6.5, C: 5.5}   # used once tiering is built
+  hard_filters: []               # each rule describes a DISQUALIFYING condition
+  criteria:
+    - {id: title, weight: 3}
+    - {id: location, weight: 3}
+    - {id: seniority, weight: 2}
+    - {id: arrangement, weight: 1}
+    - {id: content, weight: 1}
+    - {id: compensation, weight: 1}
+  caps: []
+  adjustments: []
+
+search:
+  # Used for click-through board links. Set to [] to search every title and synonym family instead.
+  queries: [help desk, desktop support, IT support specialist, SOC analyst, NOC technician, IT compliance analyst]
+  recency_days: 7
+  sources: []                    # e.g. - {type: greenhouse, id: <board-token>, name: Company}
+  job_boards: [linkedin, indeed]
+  frequency: on_demand
+
+application:
+  resume: {tailoring: light}
+  cover_letter: {when: when_required}
+  demographic_questions: decline
+  followup: {days_after_apply: 7, days_after_interview: 2, max_followups: 2}
+
+permissions:
+  may_fill_forms: false
+  may_use_browser: true
+  may_read_email: false
+  require_approval: [submit_application, send_message, contact_person, share_personal_data, accept_offer, make_commitment]
+
+automation:
+  schedules: []
+  notify: only_on_change
+  integrations: {email: none, calendar: none, browser: none, documents: docx}
+
+extra_tracker_fields: []
+gaps:
+  - {field: background, note: Not filled from your resume yet, blocking: false}
+  - {field: objectives.compensation.base_min, note: No pay floor set, blocking: false}
+changelog:
+  - {date: "2026-11-30", change: Created from the it-security-south-florida starter}

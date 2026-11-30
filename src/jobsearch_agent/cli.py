@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 from . import __version__, paths
@@ -66,7 +67,14 @@ def cmd_init(args):
     path = paths.profile_path(args.user)
     if path.exists() and not args.force:
         raise SystemExit(f"{path} already exists. Use `jsa profile ...` to update it, or --force to start over.")
-    P.save(P.new_skeleton(args.user, args.name), path)
+    if args.template:
+        try:
+            prof = P.from_template(args.template, args.user, args.name)
+        except ValueError as e:
+            raise SystemExit(str(e))
+    else:
+        prof = P.new_skeleton(args.user, args.name)
+    P.save(prof, path)
     for sub in ("materials", "reports", "documents"):
         (path.parent / sub).mkdir(parents=True, exist_ok=True)
     print(f"Created draft profile: {path}")
@@ -105,6 +113,25 @@ def cmd_profile(args):
         print(P.summary_markdown(prof))
 
 
+def cmd_config(args):
+    from . import config, profile as P
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user)
+    errors = P.validate(prof)
+    if errors:
+        if args.json:
+            _out({"user": user, "validation_errors": errors})
+        else:
+            print("VALIDATION ERRORS (fix these first)\n" + "\n".join(f"  {e}" for e in errors))
+        sys.exit(1)
+    if args.json:
+        _out({"user": user, "profile_status": prof["profile_status"], "profile_path": str(paths.profile_path(user)),
+              "validation_errors": [], "settings": config.settings(prof)})
+    else:
+        print(f"Profile file: {paths.profile_path(user)}")
+        print(config.render(prof), end="")
+
+
 def cmd_extract(args):
     from . import extract
     text = extract.extract_text(args.file)
@@ -122,8 +149,22 @@ def cmd_evaluate(args):
     _out(results if len(results) > 1 else results[0])
 
 
+def _open_questions(results: list[dict]) -> list[dict]:
+    """Things only the user can settle about this run's candidates."""
+    asks = (("remote eligibility (", "Can {state} residents hold these remote jobs?"),
+            ("employment type", "What employment type are these jobs?"))
+    out = []
+    for prefix, question in asks:
+        hits = [(r["job"], u) for r in results for u in r["evaluation"]["unknowns"] if u.startswith(prefix)]
+        if hits:
+            state = hits[0][1].partition("(")[2].partition(")")[0]
+            out.append({"question": question.format(state=state), "count": len(hits),
+                        "examples": [f"{j['company']}: {j['title']} ({j.get('url', '')})" for j, _ in hits[:5]]})
+    return out
+
+
 def cmd_discover(args):
-    from . import discover
+    from . import config, discover, profile as P
     from .evaluate import evaluate
     from .tracker import log_history
     user = paths.resolve_user(args.user)
@@ -137,6 +178,8 @@ def cmd_discover(args):
     tracker = _tracker(user, prof)
     days = args.days or prof["search"].get("recency_days")
     results, errors, seen, dupes = [], [], 0, 0
+    old, excluded, low = 0, 0, 0
+    reasons: Counter = Counter()
     for src in sources:
         if not src.get("enabled", True) or src["type"] not in discover.ADAPTERS:
             continue
@@ -146,11 +189,15 @@ def cmd_discover(args):
         for job in found:
             seen += 1
             if not discover.recent(job, days):
+                old += 1
                 continue
             ev = evaluate(job, prof)
             if ev["verdict"] == "excluded" and not args.all:
+                excluded += 1
+                reasons.update({r.split(":")[0] for r in ev["excluded_because"]})
                 continue
             if ev["rule_score"] < args.min_score and not args.all:
+                low += 1
                 continue
             dup = tracker.find_duplicate(job)
             if dup:
@@ -167,14 +214,18 @@ def cmd_discover(args):
                 added += created
         if added:
             tracker.save()
+    run = {"mode": (prof.get("pipeline") or {}).get("mode", config.DEFAULT_MODE),
+           "stages": {"seen": seen, "outside_recency_window": old, "excluded": excluded, "below_min_score": low,
+                      "duplicates": dupes, "candidates": len(results), "added": added},
+           "exclusion_reasons": dict(reasons), "validation_failures": P.validate(prof), "llm_calls": 0}
     log_history(paths.history_path(user), {"event": "discover", "sources": len(sources), "postings_seen": seen,
                                            "candidates": len(results), "duplicates_skipped": dupes, "added": added,
-                                           "errors": errors})
+                                           "errors": errors, **run})
     summary = [{"rule_score": r["evaluation"]["rule_score"], "verdict": r["evaluation"]["verdict"],
                 "company": r["job"]["company"], "title": r["job"]["title"], "location": r["job"].get("location"),
                 "url": r["job"].get("url"), "unknowns": r["evaluation"]["unknowns"]} for r in results[: args.limit]]
     _out({"postings_seen": seen, "candidates": len(results), "duplicates_skipped": dupes, "added_to_tracker": added,
-          "errors": errors, "top": summary})
+          "errors": errors, **run, "open_questions": _open_questions(results), "top": summary})
 
 
 def cmd_track(args):
@@ -328,7 +379,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = add("init", help="create a draft profile for a new user")
     s.add_argument("--name", required=True)
     s.add_argument("--force", action="store_true")
+    s.add_argument("--template", help="start from configuration/starter-<name>.yaml")
     s.set_defaults(fn=cmd_init)
+
+    s = add("config", help="show effective search settings and which are enforced")
+    s.add_argument("action", choices=["show"])
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_config)
 
     s = add("profile", help="validate/show/summary/approve/touch/path")
     s.add_argument("action", choices=["validate", "show", "summary", "approve", "touch", "path"])

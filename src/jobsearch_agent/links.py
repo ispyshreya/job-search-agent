@@ -14,7 +14,8 @@ def _remote(loc: dict) -> bool:
 
 def board_url(board: str, query: str, loc: dict | None, days: int) -> str:
     q = quote_plus(query)
-    place = "" if (loc is None or _remote(loc)) else quote_plus(loc["name"])
+    where = (loc.get("search_as") or loc["name"]) if loc else ""
+    place = "" if (loc is None or _remote(loc)) else quote_plus(where)
     remote_place = quote_plus(loc.get("remote_scope") or "United States") if loc and _remote(loc) else place
     if board == "linkedin":
         url = f"https://www.linkedin.com/jobs/search/?keywords={q}&location={remote_place}&f_TPR=r{days * 86400}"
@@ -32,12 +33,24 @@ def board_url(board: str, query: str, loc: dict | None, days: int) -> str:
     if board == "idealist":
         return f"https://www.idealist.org/en/jobs?q={q}"
     domain = {"wellfound": "wellfound.com/jobs", "builtin": "builtin.com/job", "handshake": "joinhandshake.com"}.get(board, board)
-    return "https://www.google.com/search?q=" + quote_plus(f"site:{domain} {query} {loc['name'] if loc else ''}".strip())
+    return "https://www.google.com/search?q=" + quote_plus(f"site:{domain} {query} {where}".strip())
+
+
+def default_queries(prof: dict) -> list[str]:
+    """Explicit search.queries, else target titles plus the first phrase of each title-synonym family."""
+    s, ob = prof["search"], prof["objectives"]
+    if s.get("queries"):
+        return s["queries"]
+    wanted = ob["target_titles"] + [phrases[0] for phrases in (ob.get("title_synonyms") or {}).values()]
+    unique: dict[str, str] = {}
+    for q in wanted:
+        unique.setdefault(q.lower(), q)
+    return list(unique.values())
 
 
 def search_links(prof: dict) -> list[dict]:
     s, ob = prof["search"], prof["objectives"]
-    queries = s.get("queries") or ob["target_titles"]
+    queries = default_queries(prof)
     locs = ob.get("locations") or [None]
     days = min(int(s.get("recency_days") or 7), 30)
     out = []
