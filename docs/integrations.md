@@ -25,7 +25,11 @@ python jsa.py companies                  # employers seen, boards, applications,
 ```
 Workday jobs come from the listing search only: title, location and date, with no description, so their
 employment type, years and remote eligibility are usually unknown. Open a posting before relying on its score.
-Workday limits request rates; the engine spaces requests, stops after a persistent limit, and says so.
+Workday limits request rates, and the engine stays inside them:
+- one request at a time, at least 5 seconds apart, at most 30 per run (the least recently read boards go first)
+- successful listings are reused for 12 hours
+- `Retry-After` is honoured; a long wait or a second rate limit suspends Workday for an hour, doubling on each
+  repeat up to a day. Suspensions are remembered between runs and are never worked around.
 
 ## Job-alert email (optional)
 Everything else works without it. It is **off** until you do all of the steps below.

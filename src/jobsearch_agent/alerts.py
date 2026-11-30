@@ -218,6 +218,13 @@ def import_files(source: Path, queue_path: Path) -> tuple[dict, list[dict]]:
     return enqueue(parsed, queue_path, failures)
 
 
+def _category(reason: str) -> str:
+    """A resolution reason safe for the run log: no host names."""
+    if reason.startswith("reached "):
+        return "reached a page that is no recognised job board"
+    return reason.split(" (")[0].split(",")[0]
+
+
 def resolve_queue(queue_path: Path, limit: int = 20, pause: float = 0.5) -> tuple[dict, list[dict]]:
     """Follow up to `limit` queued links that haven't been tried. Entries are updated, never removed."""
     entries = load_queue(queue_path)
@@ -234,7 +241,7 @@ def resolve_queue(queue_path: Path, limit: int = 20, pause: float = 0.5) -> tupl
         if result.status == "employer_posting":
             entry.update(ats=result.ats, board_id=result.board_id)
         else:
-            kind = result.reason.split(" (")[0].split(",")[0]
+            kind = _category(result.reason)
             reasons[kind] = reasons.get(kind, 0) + 1
         done.append(entry)
     if done:

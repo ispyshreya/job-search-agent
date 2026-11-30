@@ -186,6 +186,11 @@ def cmd_discover(args):
         from_registry = len(extra)
         sources = sources + extra
     sources = [s for s in sources if s.get("enabled", True) and s["type"] in discover.ADAPTERS]
+    if registry:  # Workday has a request budget per run: least recently read boards go first
+        def last_read(s):
+            entry = registry.find(s["type"], str(s.get("id") or ""))
+            return (s["type"] == "workday", (entry or {}).get("last_checked") or "")
+        sources.sort(key=last_read)
     searches = default_queries(prof)
     sources = [{**s, "queries": searches} if s["type"] == "workday" else s for s in sources]
     days = args.days or prof["search"].get("recency_days")
@@ -338,7 +343,9 @@ def _finish_alert_run(user: str, event: str, report: dict, entries: list[dict]) 
         registry.record(entry["board_id"], entry["ats"], entry["board_id"])
     if employers:
         registry.save()
-    log_history(paths.history_path(user), {"event": event, **report})
+    # the log holds counts only: failure messages can name files
+    log_history(paths.history_path(user), {"event": event, **report,
+                                           "validation_failures": len(report.get("validation_failures", []))})
     _out(report)
 
 

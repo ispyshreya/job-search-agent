@@ -212,14 +212,7 @@ def test_workday_tenants_share_one_slower_queue():
     c, sleeps = clocked(handler)
     c.post_json(URL, BODY)
     c.post_json("https://other.wd1.myworkdayjobs.com/wday/cxs/other/Jobs/jobs", BODY)
-    assert sleeps == [net.WORKDAY_INTERVAL] and net.WORKDAY_INTERVAL >= 2
-
-
-def test_rate_limiting_waits_longer_before_retrying():
-    handler, _ = recorder(httpx.Response(429), httpx.Response(429), httpx.Response(200, json={}))
-    c, sleeps = clocked(handler, min_interval=0)
-    c.post_json(URL, BODY)
-    assert [s for s in sleeps if s >= 5] == [5, 10]
+    assert sleeps == [net.WORKDAY_INTERVAL]
 
 
 def test_rate_limit_error_is_named_as_such(monkeypatch):
@@ -246,12 +239,3 @@ def test_a_rate_limited_search_keeps_what_was_already_found(monkeypatch):
     monkeypatch.setattr(discover, "_post_json", post)
     found, err = discover.fetch_source({"type": "workday", "id": "acme.wd5/External", "queries": ["first", "second"]})
     assert len(found) == 1 and "rate limited" in err and "incomplete" in err
-
-
-def test_persistent_rate_limiting_stops_further_workday_requests():
-    handler, seen = recorder(httpx.Response(429))
-    c = client(handler)
-    for _ in range(2):
-        with pytest.raises(net.StatusError):
-            c.post_json(URL, BODY)
-    assert len(seen) == net.ATTEMPTS

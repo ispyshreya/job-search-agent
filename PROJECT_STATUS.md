@@ -11,7 +11,8 @@ One questionnaire for unconfirmed experience: `users/me/questionnaire.md`.
 
 **Phase 2, discovery** (branch `phase-2-discovery`, pull request stacked on Phase 1).
 - httpx fetching with retries, per-host pacing, four sources at a time; a failing source never stops the run.
-- Workday listing search (read-only POST; paging and search text only), one shared slow queue.
+- Workday listing search (read-only POST; paging and search text only): one request at a time, per-run budget,
+  cached listings, `Retry-After` honoured, persistent suspension.
 - Duplicates by ATS posting or requisition id, then URL; lookalikes flagged, never merged.
 - Company registry and `companies seed` with 26 boards verified on 2026-11-30.
 - Alert import from `.eml` files, review queue, `review resolve` (checked, address-pinned link following).
@@ -19,7 +20,7 @@ One questionnaire for unconfirmed experience: `users/me/questionnaire.md`.
   store or `JSA_IMAP_PASSWORD`.
 - `docs/safety.md` data-handling section updated as approved. Submission safeguards unchanged.
 - Fixed: `draft-check` date false positives.
-- Tests: 535 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
+- Tests: 553 passed, 3 skipped, blocked from the network. Upstream baseline (82 passed, 3 skipped) holds.
 
 ## Phase 2 acceptance
 | Criterion | State |

@@ -222,6 +222,8 @@ def fetch_source(src: dict) -> tuple[list[dict], str | None]:
 
 
 def _explain(error: Exception) -> str:
+    if isinstance(error, net.Held):
+        return f"skipped: {error}"
     if isinstance(error, net.StatusError):
         if error.code == 429:
             return "was rate limited (HTTP 429); try again later"
@@ -231,11 +233,20 @@ def _explain(error: Exception) -> str:
 
 
 def fetch_all(sources: list[dict], workers: int = WORKERS) -> list[tuple[dict, list[dict], str | None]]:
-    """Fetch sources a few at a time. Results keep the order of `sources`."""
+    """Fetch sources a few at a time, Workday boards strictly one after another. Results keep the given order."""
     if not sources:
         return []
+    results: list = [None] * len(sources)
+    queued = [i for i, s in enumerate(sources) if s["type"] == "workday"]
+
+    def run(indexes):
+        for i in indexes:
+            results[i] = fetch_source(sources[i])
+    batches = [[i] for i in range(len(sources)) if i not in queued] + ([queued] if queued else [])
+    batches.sort(key=lambda b: b != queued)  # start the slow Workday queue first
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return [(src, *result) for src, result in zip(sources, pool.map(fetch_source, sources))]
+        list(pool.map(run, batches))
+    return [(src, *result) for src, result in zip(sources, results)]
 
 
 def recent(job: dict, days: int | None) -> bool:

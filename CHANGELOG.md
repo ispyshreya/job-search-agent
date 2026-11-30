@@ -19,6 +19,9 @@ A change to the profile format bumps `schema_version` and the major version, wit
 - `jsa review resolve`: follows non-board alert links under the rules in docs/safety.md.
 - docs/safety.md: data-handling section now covers Workday listings, link following, read-only email and the
   credential store. Submission safeguards unchanged.
+- Rate limits: one Workday request at a time with 5-second spacing and a per-run budget, `Retry-After` honoured,
+  persistent suspension after repeated limits, cached listings.
+- Run logs no longer include alert-link host names or email file names. Tests are blocked from the network.
 - Fixed: `draft-check` flagged dates that matched the profile when a newline or tab followed them.
 - Fixed: IT phrases such as "remote desktop" or "hybrid cloud" no longer set a job's work arrangement.
 
