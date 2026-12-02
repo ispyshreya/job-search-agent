@@ -64,6 +64,18 @@ def validate(profile: dict) -> list[str]:
             if fid not in fact_ids:
                 errors.append(f"background/positions: '{pos['title']}' references unknown fact '{fid}'")
 
+    named = set()
+    for entry in bg.get("skill_entries", []):
+        name = entry["skill"].lower()
+        if name in named:
+            errors.append(f"background/skill_entries: '{entry['skill']}' is recorded twice")
+        named.add(name)
+        if entry["verified"] and not entry.get("context"):
+            errors.append(f"background/skill_entries: '{entry['skill']}' is confirmed but doesn't say where it was used")
+        for fid in entry.get("evidence", []):
+            if fid not in fact_ids:
+                errors.append(f"background/skill_entries: '{entry['skill']}' cites unknown fact '{fid}'")
+
     crit = profile["evaluation"]["criteria"]
     if sum(c["weight"] for c in crit) <= 0:
         errors.append("evaluation/criteria: weights must sum to more than 0")
@@ -196,6 +208,15 @@ def summary_markdown(prof: dict) -> str:
                "confirm or correct any marked ?:")
     for f in facts:
         out.append(f"  - {'✓' if f['verified'] else '?'} {f['text']} _(from {f['source']})_")
+    if bg.get("skill_entries"):
+        out.append("- Skill record (internal; levels never go on a resume):")
+        for e in bg["skill_entries"]:
+            where = ", ".join(e.get("context", []))
+            level = e.get("level", "unrated")
+            detail = ", ".join(x for x in (where, "" if level == "unrated" else level) if x)
+            out.append(f"  - {e['skill']}: {detail}" if e["verified"] else f"  - {e['skill']}: not yet confirmed")
+    if bg.get("do_not_claim"):
+        out.append(f"- Never claim: {', '.join(bg['do_not_claim'])}")
     for c in bg.get("certifications", []) + bg.get("licenses", []) + bg.get("education", []):
         if c.get("verified") is False:
             out.append(f"  - ? credential/education not yet confirmed: {c.get('name') or c.get('institution')}")

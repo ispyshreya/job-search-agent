@@ -72,6 +72,10 @@ All of these are optional. A profile without them behaves as before.
 | `search.email_alerts` | `{enabled, address, host, folder}`. Optional, off by default, never holds a password. Reading also needs `permissions.may_read_email`; see [integrations.md](integrations.md). |
 | `search.sources[].type: workday` | `id: <tenant>.wd<N>/<site>`. Read-only listing search using `search.queries`. |
 | `background.positions[].resume_title`, `title_history` | Heading shown on resumes, and the formal titles held. `title` stays the official one for applications and background checks. Nothing reads these yet. |
+| `objectives.role_titles_exclude`, `role_titles_keep` | Whole-phrase list of other kinds of job. A title containing a `keep` phrase is not dropped by it. |
+| `objectives.compensation.preferred_min`, `strong_offer`, `aspirational`, `part_time_min_hourly`, `contract_preferred_hourly` | Saved for tiering; today only `base_min` and `base_target` affect scores. Pay never excludes unless you write a hard filter. |
+| `background.skill_entries` | Internal record per skill: `verified`, `context`, `level`, `evidence`, `aliases`. `draft-check` rejects unverified ones; levels never go on a resume. |
+| `background.do_not_claim` | Phrases `jsa draft-check` rejects in anything written about you. |
 | `pipeline.mode` | `dry-run` (default) or `assisted`. `automatic` is rejected: [safety.md](safety.md) requires approval for every submission. Reserved until applying exists. |
 | `pipeline.max_daily_applications` | Default 25. Reserved until applying exists. |
 

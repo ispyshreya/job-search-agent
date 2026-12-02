@@ -18,6 +18,17 @@
 7. **Run `jsa draft-check <file> --job-file <job.json>`.** Fix every flagged item, or explain it to the user, before presenting the draft.
 8. **Present the result:** a short list of what changed and why, the gaps you could not address, and the file path.
 
+## Skills: strongest truthful version
+`background.skill_entries` is the user's internal record: where each skill was used and how independently.
+- **List any confirmed skill that helps** (`verified: true`), whether it was used at work, in coursework, a lab or a
+  project. Listing it doesn't claim advanced or independent use.
+- **Never label a skill** beginner, limited, weak or assisted, and never use percentages or skill bars. Levels and
+  development areas stay internal.
+- **Show exposure through context:** a coursework, lab or project description. Keep academic skills visibly separate
+  from work experience, and never imply professional or production use of something learned academically.
+- **Write confidently** about accomplishments and transferable strengths. Don't volunteer shortcomings.
+- **Leave out** anything with `verified: false` and everything in `background.do_not_claim`.
+
 ## Cover letter
 - Write one when `application.cover_letter.when` says to: `always`, `strong_matches` for strong verdicts, or `when_required` if the posting asks.
 - Default structure, within `length_words`:

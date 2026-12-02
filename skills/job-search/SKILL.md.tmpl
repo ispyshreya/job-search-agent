@@ -52,7 +52,7 @@ Full detail is in `references/safety.md`.
 
    - **Show first, then ask.** The yes must come *after* the user has seen the exact final text, form or data. "Write it and send it" in one breath counts as permission to draft, not to send.
    - **No connected email or messaging tool?** That's the case when `automation.integrations.email` is `none`. Hand the final text to the user to send themselves, and update the tracker once they confirm it went out.
-2. **Never invent anything about the user.** Only claim facts from `background.facts` with `verified: true`, plus positions, education and credentials in the profile. If a job wants something the profile doesn't show, say it's a gap. Don't paper over it. Run `jsa draft-check <file>` on every draft before showing it.
+2. **Never invent anything about the user.** Only claim facts from `background.facts` with `verified: true`, plus positions, education and credentials in the profile. If a job wants something the profile doesn't show, say it's a gap. Don't paper over it. Never claim anything listed in `background.do_not_claim`. Run `jsa draft-check <file>` on every draft before showing it.
 3. **Label what you couldn't verify.**
    - A posting you didn't open yourself is `unverified`.
    - Pay, years or location you inferred rather than read get "(inferred)".

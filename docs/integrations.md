@@ -28,6 +28,7 @@ employment type, years and remote eligibility are usually unknown. Open a postin
 Workday limits request rates, and the engine stays inside them:
 - one request at a time, at least 5 seconds apart, at most 30 per run (the least recently read boards go first)
 - successful listings are reused for 12 hours
+- `jsa discover --cached` re-scores the last postings read, with no requests at all
 - `Retry-After` is honoured; a long wait or a second rate limit suspends Workday for an hour, doubling on each
   repeat up to a day. Suspensions are remembered between runs and are never worked around.
 
@@ -47,6 +48,9 @@ python jsa.py review resolve             # follow non-board links to employer po
 A Gmail app password opens the **whole account, including sending**. This program only reads
 (`EXAMINE`, `BODY.PEEK`), but Google does not enforce that. A mailbox used only for job alerts limits the risk.
 
+0. Recommended: in Gmail, create a label named `Job Alerts` (Settings → Labels), keep **Show in IMAP** ticked,
+   and add a filter that applies it to mail from your job-alert senders. Set
+   `search.email_alerts.folder: Job Alerts` so only that label is read.
 1. In the Google account, turn on 2-Step Verification, then create an app password at
    <https://myaccount.google.com/apppasswords>. Don't paste it into chat, a file or a command.
 2. Install credential-store support: `python -m pip install -e ".[email]"`
@@ -58,6 +62,8 @@ A Gmail app password opens the **whole account, including sending**. This progra
    python jsa.py email setup
    python jsa.py email status               # shows what is still needed, never the password
    python jsa.py email fetch --days 7
+   python jsa.py review resolve             # follow non-board links
+   python jsa.py review summary             # resolved, unresolved, duplicates, errors (counts only)
    ```
 
 For one PowerShell session without storing it:

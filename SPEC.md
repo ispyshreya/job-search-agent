@@ -123,6 +123,26 @@ Classify confirmation, rejection, interview, assessment (extract deadline) and r
 existing application; update status. Rules first, LLM fallback.
 - **Accept:** test emails link to the correct application.
 
+## Amendments (user, 2026-11-30)
+Present the strongest truthful version of the candidate, not the most conservative one.
+
+**Knowledge base and resume are separate.** The profile records context, independent or assisted proficiency and
+development areas. Those limits don't automatically appear in employer-facing text.
+
+**Resume (Phase 4).** Keep technologies genuinely used in coursework, labs, employment or projects; listing one
+claims no proficiency level. No beginner/limited/weak/assisted labels, percentages or skill bars without need. Show
+exposure through project and coursework descriptions. Never imply professional or production experience for academic
+work. Achievement-oriented wording supported by verified facts.
+
+**Matching (Phase 3).** Don't reject suitable entry-level jobs for lacking independent proficiency in every
+technology. Distinguish basic familiarity, working knowledge, independent proficiency and production experience.
+Trainable gaps are preparation items. Allow reasonable stretch once mandatory eligibility is satisfied. Recommended
+jobs with gaps get a concise preparation checklist through interview prep. Never claim an unused skill or an
+uncompleted lab.
+
+**Salary (Phase 3).** Preferences rank and never exclude; unstated pay is fine; flag exceptional opportunities below
+the preferred minimum; never disclose the minimum; salary answers need the user's approval.
+
 ## Testing
 Mocked HTTP and IMAP, synthetic postings; never submit real applications during development. Negative tests:
 invented skill, inflated verb, scope inflation, lab-as-professional, duplicate submit, uncertain-submission

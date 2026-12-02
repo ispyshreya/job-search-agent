@@ -17,7 +17,7 @@ def _git(*args):
 @pytest.mark.parametrize("path", [
     "resume.pdf", "documents/My_Resume.docx", "profile.yaml", "me.profile.yaml", "users/me/profile.yaml",
     ".env", ".env.production", "token.json", "credentials.json", "client_secret_123.json", "key.pem",
-    "jobs.db", "data/pipeline.sqlite3", "pipeline.db-wal", "tracker.csv", "history.jsonl", "companies.json",
+    "jobs.db", "data/pipeline.sqlite3", "pipeline.db-wal", "tracker.csv", "history.jsonl", "companies.json", "cache/postings.json",
     "materials/acme/cover-letter.md", "reports/2026-01-01-daily.md", "backups/tracker-1.csv",
     "alerts/job.eml", "mail.mbox", "emails/1.txt", "review-queue/alert.json",
     "tests/eval/data/postings.json", "tests/eval/labels.yaml",
