@@ -20,9 +20,11 @@ from email import policy
 from email.utils import getaddresses, parseaddr
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, quote_plus
+from collections import Counter
+from urllib.parse import parse_qs, quote, quote_plus, urlsplit
 
 from . import linksafety, resolve
+from .tracker import norm_url
 
 MAX_BYTES = 5_000_000
 # Footer links. Narrow on purpose: "Privacy Analyst" and "Help Center Technician" are jobs.
@@ -202,6 +204,51 @@ def enqueue(parsed: list[tuple[list[dict], int, int]], queue_path: Path,
         "llm_calls": 0,
     }
     return report, new
+
+
+def posting_key(url: str) -> str:
+    """Identify the same job across alerts, whose links differ only in tracking details."""
+    link = linksafety.check(url)
+    parts = urlsplit(url) if link.status != "blocked" else None
+    if parts and link.board == "linkedin":
+        m = re.search(r"/jobs/view/(?:[^/?]*-)?(\d+)", parts.path)
+        if m:
+            return f"linkedin:{m.group(1)}"
+    if parts and link.board == "indeed":
+        ids = parse_qs(parts.query).get("jk") or parse_qs(parts.query).get("vjk")
+        if ids:
+            return f"indeed:{ids[0]}"
+    if parts and link.board == "dice":
+        m = re.search(r"/job-detail/([A-Za-z0-9-]+)", parts.path)
+        if m:
+            return f"dice:{m.group(1)}"
+    return norm_url(resolve.strip_tracking(url)) if parts else url
+
+
+def summary(entries: list[dict], history: list[dict], tracked_urls: list[str]) -> dict:
+    """What alert ingestion has produced so far: resolved, unresolved, duplicates and errors."""
+    linked = [e for e in entries if e.get("url")]
+    keys = [posting_key(e.get("resolved_url") or e["url"]) for e in linked]
+    found = {posting_key(e.get("resolved_url") or e["url"]) for e in linked if e["resolution"] == "employer_posting"}
+    tracked = {posting_key(u) for u in tracked_urls if u}
+    unresolved = [e for e in entries if e["resolution"] == "unresolved"]
+    fetches = [h for h in history if h.get("event") == "email_fetch"]
+    return {
+        "mailbox_imports": len(fetches), "last_mailbox_import": fetches[-1].get("at") if fetches else None,
+        "file_imports": sum(h.get("event") == "alerts_import" for h in history),
+        "messages": len({e.get("message") for e in entries}), "job_links": len(linked),
+        "resolved_employer_postings": len(found), "unresolved": len(unresolved),
+        "unresolved_by_reason": dict(Counter(_category(e["reason"]) for e in unresolved).most_common()),
+        "duplicates": {"repeated_across_alerts": len(keys) - len(set(keys)), "already_tracked": len(found & tracked)},
+        "errors": {
+            "mailbox_failures": sum(h.get("event") == "email_fetch_failed" for h in history),
+            "unreadable_files": sum(h.get("validation_failures") or 0 for h in history
+                                    if h.get("event") in ("alerts_import", "email_fetch")
+                                    and isinstance(h.get("validation_failures"), int)),
+            "links_that_failed": sum(e["reason"].startswith(("request failed", "HTTP ", "message too large",
+                                                             "unreadable message")) for e in unresolved),
+        },
+    }
 
 
 def import_files(source: Path, queue_path: Path) -> tuple[dict, list[dict]]:

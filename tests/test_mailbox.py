@@ -53,6 +53,10 @@ class Handler(socketserver.StreamRequestHandler):
                     self.send(f"{tag} NO [AUTHENTICATIONFAILED] Invalid credentials for {ADDRESS}")
                     continue
             elif upper.startswith("EXAMINE"):
+                folders = getattr(server, "folders", None)
+                if folders is not None and command.split(" ", 1)[1] not in folders:
+                    self.send(f"{tag} NO [NONEXISTENT] Unknown Mailbox")
+                    continue
                 self.send(f"* {len(server.messages)} EXISTS")
                 self.send(f"{tag} OK [READ-ONLY] done")
                 continue
@@ -299,5 +303,29 @@ def test_oversized_subjects_are_scrubbed_too(me, capsys, monkeypatch):
     monkeypatch.setattr(alerts, "MAX_BYTES", 10)
     fetch(capsys, monkeypatch, server)
     assert ADDRESS not in paths.review_queue_path(me).read_text(encoding="utf-8")
+    server.shutdown()
+    server.server_close()
+
+
+def test_reads_a_gmail_label(me, capsys, monkeypatch):
+    server = Server(MESSAGES)
+    server.folders = {'"Job Alerts"'}
+    prof = P.load(paths.profile_path(me))
+    prof["search"]["email_alerts"]["folder"] = "Job Alerts"
+    P.save(prof, paths.profile_path(me))
+    out = fetch(capsys, monkeypatch, server)
+    assert 'EXAMINE "Job Alerts"' in server.commands and out["stages"]["queued"] == 2
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_missing_label_is_explained_and_logged(me, monkeypatch):
+    server = Server(MESSAGES)
+    server.folders = set()
+    monkeypatch.setattr(mailbox, "connect_tls", server.connect)
+    with pytest.raises(SystemExit, match="wasn't found.*Show in IMAP"):
+        run_cli("--user", "me", "email", "fetch")
+    assert "email_fetch_failed" in paths.history_path(me).read_text(encoding="utf-8")
+    assert not any(c.upper().startswith("UID") for c in server.commands)
     server.shutdown()
     server.server_close()

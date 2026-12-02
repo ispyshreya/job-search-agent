@@ -22,6 +22,10 @@ A change to the profile format bumps `schema_version` and the major version, wit
 - Rate limits: one Workday request at a time with 5-second spacing and a per-run budget, `Retry-After` honoured,
   persistent suspension after repeated limits, cached listings.
 - Run logs no longer include alert-link host names or email file names. Tests are blocked from the network.
+- `jsa discover --cached` and `--days 0`; `jsa review summary`; excluded role titles with keep phrases;
+  `background.do_not_claim`; salary preference keys; clearer error for a missing mail folder.
+- `background.skill_entries`: internal context and proficiency record; `draft-check` rejects unconfirmed skills.
+  Playbooks now carry the resume, matching and preparation-checklist rules.
 - Fixed: `draft-check` flagged dates that matched the profile when a newline or tab followed them.
 - Fixed: IT phrases such as "remote desktop" or "hybrid cloud" no longer set a job's work arrangement.
 

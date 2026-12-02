@@ -15,6 +15,15 @@ There are two scores, kept separate:
    - ⚠️ partly met / transferable (explain)
    - ❌ not met: a real gap
    - ❓ can't tell
+   **Read each requirement's level** before marking it: basic familiarity, working knowledge, independent
+   proficiency, or production experience. Compare it with the context and level in `background.skill_entries`.
+   Academic or lab exposure can meet basic familiarity, and often working knowledge, but never production experience.
+   - **Entry-level roles:** don't reject an otherwise suitable job because the user lacks independent proficiency in
+     every technology listed.
+   - **Trainable gaps** (a tool or technology learnable before starting or on the job) are preparation items, not
+     disqualifiers.
+   - **Reasonable stretch:** apply it only once mandatory eligibility (authorization, clearance, license, location)
+     is satisfied. A stretch never turns a missing mandatory requirement into a met one.
 5. **Set the fit score.** Start from the rule score and move it at most ±2 with stated reasons, for example "+1: their core requirement maps directly to fact f3", or "−1: wants 2 years of a specific tool not in the profile". More than ±2 means the rubric is wrong. Suggest a profile change instead.
 6. **Verdict,** using the profile's thresholds:
    - **strong:** apply first
@@ -32,6 +41,7 @@ Gaps / risks: 1-3 bullets
 Unknowns: ...
 Requirements: ✅ x / ⚠️ y / ❌ z (table if the user wants detail)
 Next step: apply / prep materials / ask the recruiter about X
+If recommended with skill gaps: add the preparation checklist from interview-prep.md
 ```
 
 ## Output for many jobs

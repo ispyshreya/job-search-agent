@@ -27,6 +27,13 @@ Set depth with `application.interview_prep.depth`: brief is about 1 page, standa
 6. **Extras the profile asks for,** such as a cost-of-living comparison or commute time.
 7. **Reminders:** never mention `private_topics`, and keep it short and concrete.
 
+## Skill-gap preparation checklist
+Make this for every recommended job that has skill gaps, even before an interview is scheduled. Save it to
+`<data>/materials/<company>-<role>/prep-checklist.md`. Keep it concise: at most five items, most important first.
+For each gap: the requirement and its level, what the user already has that transfers (cite facts), one concrete
+thing to study or practise, and how they'll know they're ready. These are suggestions: never describe a course, skill
+or lab the user hasn't completed as done. Add it to the resume or answers only after the user confirms completing it.
+
 ## After the interview
 - Ask how it went, then run `jsa track update <id> --status interviewing --note "<stage>: <how it went>; next: <step>"`.
 - **Thank-you note:** draft one if the user wants it. They send it.

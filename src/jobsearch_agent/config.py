@@ -37,6 +37,17 @@ def settings(prof: dict) -> list[dict]:
 
     put("objectives.title_keywords_exclude", ob.get("title_keywords_exclude", []), "enforced",
         "whole words in the title exclude the job")
+    excluded_roles = ob.get("role_titles_exclude", [])
+    for key, note in (("role_titles_exclude", "a title containing one is excluded"),
+                      ("role_titles_keep", "titles containing one are never dropped as an excluded role")):
+        put(f"objectives.{key}", ob.get(key, []), "enforced" if excluded_roles and ob.get(key) else "inactive",
+            note if excluded_roles and ob.get(key) else "not set")
+    comp = ob.get("compensation") or {}
+    extra = {k: comp[k] for k in ("preferred_min", "strong_offer", "aspirational", "part_time_min_hourly",
+                                  "contract_preferred_hourly") if comp.get(k) is not None}
+    if extra:
+        put("objectives.compensation.targets", extra, "reserved",
+            "ranking by these arrives in Phase 3; today only base_min and base_target affect scores")
     put("objectives.companies_avoid", ob.get("companies_avoid", []), "enforced",
         "excludes any company whose name contains the text")
     put("objectives.industries_avoid", ob.get("industries_avoid", []), "enforced", "excludes postings naming them")

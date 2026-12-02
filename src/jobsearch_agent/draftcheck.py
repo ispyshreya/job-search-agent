@@ -12,6 +12,8 @@ import datetime as dt
 import re
 
 NUM = re.compile(r"[$£€]?\d[\d,]*(?:\.\d+)?\s?(?:%|percent|k\b|m\b|b\b|million|billion|x\b|\+)?", re.I)
+# web addresses and email addresses
+_ADDRESS = re.compile(r"\S+@\S+|\bhttps?://\S+|\bwww\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|example)\b(?:/\S*)?", re.I)
 CREDENTIALS = ["MBA", "PhD", "Ph.D", "MD", "JD", "CPA", "PMP", "CFA", "RN", "BSN", "MSN", "PE", "P.E.", "EIT", "CISSP",
                "CCNA", "AWS Certified", "Six Sigma", "Black Belt", "Green Belt", "SHRM-CP", "SHRM-CP", "CSM", "LEED",
                "OSHA 30", "Series 7", "CDL", "LPN", "NP", "PA-C", "Esq", "MSc", "M.S.", "B.S.", "BSc", "MPH", "MHA",
@@ -43,6 +45,9 @@ def _profile_text(prof: dict, verified_only: bool = True) -> str:
         parts += [c.get("name", ""), str(c.get("year") or "")]
     for group in (bg.get("skills") or {}).values():
         parts += group
+    for s in bg.get("skill_entries", []):  # digits in a confirmed name ("Microsoft 365") aren't claims
+        if s["verified"] or not verified_only:
+            parts += [s["skill"], *s.get("aliases", [])]
     return "\n".join(parts)
 
 
@@ -96,6 +101,20 @@ def check(draft: str, prof: dict, job_text: str = "") -> dict:
                     issues.append({"type": "credential_status", "value": c["name"],
                                    "problem": f"profile says {c['status'].replace('_', ' ')}; say so (e.g. 'PMP candidate') instead of implying you hold it"})
                     break
+
+    flat = " ".join(draft.split())
+    for phrase in prof["background"].get("do_not_claim", []):
+        if re.search(r"(?<![A-Za-z0-9])" + re.escape(" ".join(phrase.split())) + r"(?![A-Za-z0-9])", flat, re.I):
+            issues.append({"type": "do_not_claim", "value": phrase, "problem": "you said never to claim this"})
+
+    prose = _ADDRESS.sub(" ", flat)  # "github.com/someone" in a header isn't a skill claim
+    for entry in prof["background"].get("skill_entries", []):
+        if entry["verified"]:
+            continue
+        names = [entry["skill"], *entry.get("aliases", [])]
+        if any(re.search(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9+#])", prose, re.I) for n in names):
+            issues.append({"type": "unconfirmed_skill", "value": entry["skill"],
+                           "problem": "you haven't confirmed using this; confirm it or remove it"})
 
     low = draft.lower()
     for topic in prof.get("application", {}).get("private_topics", []):

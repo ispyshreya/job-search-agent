@@ -84,6 +84,14 @@ def _norm_phrase(s: str) -> str:
     return " " + " ".join(re.findall(r"[a-z0-9+#]+", s)) + " "
 
 
+def excluded_roles(title: str, objectives: dict) -> list[str]:
+    """Phrases from role_titles_exclude found in a title, unless it also names IT work to keep."""
+    t = _norm_phrase(title)
+    if any(_norm_phrase(k) in t for k in objectives.get("role_titles_keep") or []):
+        return []
+    return [p for p in objectives.get("role_titles_exclude") or [] if _norm_phrase(p) in t]
+
+
 def c_title(job, prof):
     title = job.get("title", "")
     tl = title.lower()
@@ -325,6 +333,9 @@ def evaluate(job: dict, prof: dict) -> dict:
     bad_title = _hits(job.get("title", ""), ob.get("title_keywords_exclude"))
     if bad_title:
         excluded.append(f"title contains excluded word(s): {', '.join(bad_title)}")
+    roles = excluded_roles(job.get("title", ""), ob)
+    if roles:
+        excluded.append(f"title is an excluded role: {', '.join(roles)}")
     bad_industry = _hits(f"{job.get('company', '')} {job.get('title', '')} {job.get('description', '')}",
                          ob.get("industries_avoid"))
     if bad_industry:

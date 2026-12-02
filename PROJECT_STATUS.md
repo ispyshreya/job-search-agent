@@ -2,87 +2,104 @@
 
 Last updated: 2026-11-30. Specification: [SPEC.md](SPEC.md).
 
+## Where things stand
+| Phase | State |
+|---|---|
+| 1. Configuration and titles | Accepted. Merged (PR #1). |
+| 2. Discovery | **Partially complete.** Merged (PR #2). Real job-alert import has not passed. |
+| 3. Scoring | Not started; waits for Phase 2 acceptance. |
+| 4-6 | Not started. |
+
 ## Done
-**Phase 1, configuration and titles.** Accepted 2026-11-30. Pull request #1 (`phase-1-config` into `main`).
+**Merged into `main`:** configurable preferences; resilient fetching; Workday listings; deduplication; company
+registry and 26 seeded boards; alert import and review queue; checked link following; optional read-only Gmail
+import (off by default); approved `docs/safety.md` data-handling change.
 
-**Local setup (data folder only, nothing in this repository).** Profile `me` updated with confirmed corrections
-(draft, awaiting approval). Master resume rebuilt as DOCX and PDF; original untouched. Company registry seeded.
-One questionnaire for unconfirmed experience: `users/me/questionnaire.md`.
+**Review fixes included in the merge:** one Workday request at a time with spacing and a per-run budget,
+`Retry-After` honoured, suspension remembered across runs, cached listings; tests blocked from the network; run
+logs free of link host names and email file names.
 
-**Phase 2, discovery** (branch `phase-2-discovery`, pull request stacked on Phase 1).
-- httpx fetching with retries, per-host pacing, four sources at a time; a failing source never stops the run.
-- Workday listing search (read-only POST; paging and search text only): one request at a time, per-run budget,
-  cached listings, `Retry-After` honoured, persistent suspension.
-- Duplicates by ATS posting or requisition id, then URL; lookalikes flagged, never merged.
-- Company registry and `companies seed` with 26 boards verified on 2026-11-30.
-- Alert import from `.eml` files, review queue, `review resolve` (checked, address-pinned link following).
-- Optional read-only Gmail import (`EXAMINE`, `BODY.PEEK`), off by default; password from the OS credential
-  store or `JSA_IMAP_PASSWORD`.
-- `docs/safety.md` data-handling section updated as approved. Submission safeguards unchanged.
-- Fixed: `draft-check` date false positives.
-- Tests: 553 passed, 3 skipped, blocked from the network. Upstream baseline (82 passed, 3 skipped) holds.
+**Follow-up (branch `phase-2-followup`, not committed):**
+- `discover --cached` / `--days 0`, `review summary`, excluded roles with keep phrases, `do_not_claim` enforced
+  by `draft-check`, salary preference keys, clearer missing-label error.
+- `skill_entries` (internal context and proficiency; unconfirmed skills can't be claimed) and updated resume,
+  evaluation and interview-prep playbooks.
+- Local data only: confirmed facts, claim limits, work authorization, salary settings, excluded roles and the
+  `Job Alerts` label recorded in the profile; a resume built from confirmed facts; questionnaire narrowed.
+
+Tests: 629 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
 
 ## Phase 2 acceptance
 | Criterion | State |
 |---|---|
-| A forced failure in one source leaves the others working | **Met** (tests, and live: 9 failed sources, 17 completed) |
-| Imports the user's real alerts | **Not met**: needs the user's local email setup; only synthetic mail tested |
+| A forced failure in one source leaves the others working | **Met** (tests, and live on 2026-11-30) |
+| Imports the user's real alerts | **Not met**: waiting for the user's local email setup |
 
-Live run, 2026-11-30, 30-day window: 771 postings from 17 boards, 430 outside the window, 203 excluded,
-1 duplicate, 137 candidates, 2 possible duplicates, 0 LLM calls. All 9 Workday boards were rate limited.
-
-## Remaining in Phase 2
-1. User sets up email, then check the importer against real alerts; parse title, company and location per sender.
-2. Match unresolved job-board alerts to postings on employers' public boards.
-3. Make Workday dependable (for example, a few boards per run, least recently checked first).
-4. Flag staffing-agency reposts.
+## Waiting on the user
+- The skills checklist (`users/me/skills-checklist.md` in the data folder): which technologies were used, and where.
 
 ## Next step
-Run the email setup in [docs/integrations.md](docs/integrations.md), then `email fetch`. In parallel, Phase 3
-(scoring) is the fix for the noisy results below.
+User sets up the `Job Alerts` label and app password ([docs/integrations.md](docs/integrations.md)), runs
+`email fetch`, `review resolve` and `review summary`. Check the importer against the real messages. When it
+passes, mark Phase 2 accepted and start Phase 3.
 
-## Open questions
-- Answers to the questionnaire (blocks Phase 4 drafting, not Phases 2 and 3).
-- Work authorization; pay floor.
+## Workday investigation (2026-11-30)
+- Automated tests made no live requests (checked with every non-local connection trapped). All live Workday
+  traffic came from separate probe scripts and discovery runs.
+- The client then allowed overlapping requests, cut long `Retry-After` waits to 30 seconds and forgot limits
+  between runs. Fixed and covered by tests.
+- Workday's actual limit is unknown and the new behaviour has not been tried against live Workday.
+
+## Re-scoring (cached, 17 non-Workday boards, 2026-11-30)
+| | All ages (767) | Last 30 days (341) |
+|---|---|---|
+| Excluded before role list | 419 | 204 |
+| Excluded after | 492 | 251 |
+| Survive | 275 | 90 |
+| Strong or recommend | 30 | 17 |
+
+## Remaining in Phase 2
+1. Real alert import; then parse title, company and location per sender.
+2. Match unresolved job-board alerts to postings on employers' public boards.
+3. Confirm Workday behaves under the new limits.
+4. Flag staffing-agency reposts.
+
+## For Phase 3
+- Requirement levels, trainable gaps, stretch criteria and preparation checklists (SPEC.md amendments). The
+  playbooks describe them now; the engine doesn't score them yet.
+- Partial title overlap ranks unrelated roles (sales engineering, procurement, campaigns) as recommended.
+- Language requirements in titles are not read.
+- Salary preferences, part-time and contract rates, and "flag exceptional roles below preference".
+- Hard location eligibility; graded years-of-experience penalty.
 
 ## Decisions
 - Manual submission is not the end goal. Dry-run and assisted come first; batch approval and then opt-in
   automatic submission follow real-world validation, each with a reviewed `safety.md` change. In Phase 5 keep
-  the approval step separate from the submit step so a new approval policy can be added without rewriting
-  adapters. Today validation rejects `mode: automatic`.
-- One configuration file: the profile YAML.
-- New behavior activates only when its key is present, so older profiles score as before. Exception: duplicate
-  matching changed for everyone (required by the spec).
+  the approval step separate from the submit step. Today validation rejects `mode: automatic`.
+- One configuration file: the profile YAML. New behaviour activates only when its key is present. Exception:
+  duplicate matching changed for everyone.
 - `title` is the official job title; `resume_title` and `title_history` are kept separately.
-- Experience that hasn't been explicitly confirmed stays `verified: false`.
-- Boards listed in the profile are controlled by the profile; the registry adds boards from seeds and alerts.
-- Workday: listings only. Reading a posting's description needs a further `safety.md` change.
-- Link following is a command the user runs; nothing follows links during import.
+- Only confirmed experience goes into employer-facing text; everything else stays `verified: false`.
+- Salary preferences rank and never exclude; salary answers need the user's approval.
+- Excluded roles yield to keep phrases so IT support titles aren't dropped.
+- Workday: listings only. Reading descriptions needs a further `safety.md` change.
 - Commits use the GitHub noreply address (repository-local git setting).
-- Dependencies added: httpx (retries, timeouts, mockable transport); keyring, optional (keeps the mail password
-  out of files and shell history). python-docx and pymupdf are installed locally for the resume build and are
-  not yet project dependencies.
+- Dependencies: httpx; keyring (optional). python-docx and pymupdf are installed locally for the resume build
+  and are not project dependencies.
 
 ## Known bugs and limits
-- **Noisy scores:** unrelated titles ("Collections Specialist", sales roles) can score "recommend" on partial
-  word overlap plus location. Don't rely on `discover --add` until Phase 3.
-- Postings outside the US can appear as low-scoring candidates (hard location eligibility is Phase 3).
-- Language requirements in titles are not read.
-- **Workday is unreliable:** rate limits can fail every Workday board in a run. No descriptions, so employment
-  type and years are unknown.
+- Workday has no descriptions, and a run reads only some boards (request budget).
+- Two `jsa` processes running at once don't share a request queue (run lock arrives in Phase 5).
 - SmartRecruiters returns only the first 100 postings per company, without descriptions.
 - Mail skipping is by sender domain and subject wording: other board notices can be downloaded.
 - Addresses are removed from stored links when plain or commonly encoded; opaque tracking tokens remain.
-- Excluded companies match as substrings ("Acme" also excludes "Acmeville").
-- Title matching is substring-based upstream: a target ending in "I" also matches "II".
-- More years than the limit scores seniority 0 (becomes a graded penalty in Phase 3).
+- Excluded companies match as substrings. Title matching is substring-based upstream.
+- `do_not_claim` matches listed wording only, not paraphrases (fuller claim checking is Phase 4).
 - Remote eligibility is phrase-based, English and US-only. Check the quoted reason.
-- The same job repeated in several alert messages is queued once per message.
-- Jobs with no URL or id that match on company, title and location are still treated as one entry.
-- The starter city list is incomplete. Upstream's privacy test rejects a few place names, so add any missing
-  city to your private profile, never to a tracked file.
+- The same job in several alerts is queued once per message (`review summary` counts the repeats).
+- The starter city list is incomplete; add missing cities to your private profile.
 - The onboarding interview doesn't ask about the new keys.
-- Claude scheduled-task availability and limits are not yet verified; don't rely on unattended runs.
+- Claude scheduled-task availability and limits are not yet verified.
 
 ## Setup
 ```powershell

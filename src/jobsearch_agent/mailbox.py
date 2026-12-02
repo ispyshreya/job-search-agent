@@ -79,7 +79,9 @@ def fetch(address: str, secret, queue_path: Path, days: int = 7, host: str = HOS
             conn.login(address, secret.reveal())
         except (imaplib.IMAP4.error, UnicodeError):
             raise MailError("login failed: check the address and app password") from None
-        _ok(conn.select(quoted, readonly=True))  # EXAMINE
+        if conn.select(quoted, readonly=True)[0] != "OK":  # EXAMINE
+            raise MailError(f"the mailbox folder '{folder}' wasn't found: create the Gmail label and turn on "
+                            "'Show in IMAP' for it")
         uids: set[int] = set()
         for domain in SENDERS:
             data = _ok(conn.uid("SEARCH", None, "SINCE", since, "FROM", f'"{domain}"'))

@@ -90,6 +90,23 @@
             }
           }
         },
+        "skill_entries": {
+          "type": "array",
+          "description": "Internal record of where and how well each skill was used. Levels never appear in employer-facing text.",
+          "items": {
+            "type": "object", "required": ["skill", "verified"], "additionalProperties": false,
+            "properties": {
+              "skill": {"type": "string", "minLength": 1},
+              "verified": {"type": "boolean", "description": "True only if the user confirmed using it. False blocks any claim."},
+              "context": {"type": "array", "items": {"enum": ["professional", "academic", "lab", "project", "learning"]}},
+              "level": {"enum": ["independent", "assisted", "developing", "unrated"]},
+              "evidence": {"type": "array", "items": {"type": "string"}, "description": "Fact ids."},
+              "aliases": {"type": "array", "items": {"type": "string", "minLength": 2}},
+              "note": {"type": "string"}
+            }
+          }
+        },
+        "do_not_claim": {"type": "array", "items": {"type": "string", "minLength": 3}, "description": "Phrases that must never appear in anything written about the user. draft-check enforces them."},
         "documents": {"type": "array", "items": {
           "type": "object", "required": ["type", "path"], "additionalProperties": false,
           "properties": {
@@ -112,6 +129,8 @@
           "additionalProperties": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
         },
         "title_keywords_exclude": {"type": "array", "items": {"type": "string"}},
+        "role_titles_exclude": {"type": "array", "items": {"type": "string", "minLength": 2}, "description": "Job titles for other kinds of work, matched as whole phrases."},
+        "role_titles_keep": {"type": "array", "items": {"type": "string", "minLength": 2}, "description": "A title containing one of these is not dropped by role_titles_exclude."},
         "target_industries": {"type": "array", "items": {"type": "string"}},
         "industries_avoid": {"type": "array", "items": {"type": "string"}},
         "content_keywords": {
@@ -157,6 +176,11 @@
             "base_min": {"type": ["number", "null"], "description": "Walk-away floor."},
             "base_target": {"type": ["number", "null"]},
             "variable_ok": {"type": "boolean"},
+            "preferred_min": {"type": ["number", "null"], "description": "Preferred full-time minimum. Reserved until tiering."},
+            "strong_offer": {"type": ["number", "null"]},
+            "aspirational": {"type": ["number", "null"]},
+            "part_time_min_hourly": {"type": ["number", "null"]},
+            "contract_preferred_hourly": {"type": ["number", "null"]},
             "notes": {"type": "string"},
             "location_overrides": {"type": "array", "items": {
               "type": "object", "required": ["location"], "additionalProperties": false,

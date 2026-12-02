@@ -63,6 +63,10 @@ def review_queue_path(user_id: str) -> Path:
     return user_dir(user_id) / "review-queue" / "alerts.jsonl"
 
 
+def postings_cache_path(user_id: str) -> Path:
+    return user_dir(user_id) / "cache" / "postings.json"
+
+
 def claude_skills_dir() -> Path:
     """Personal Claude skills directory (overridable for tests)."""
     env = os.environ.get("JSA_SKILLS_DIR")

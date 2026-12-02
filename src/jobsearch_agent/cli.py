@@ -164,13 +164,14 @@ def _open_questions(results: list[dict]) -> list[dict]:
 
 
 def cmd_discover(args):
-    from . import config, discover, profile as P
+    from . import config, discover, postings, profile as P
     from .evaluate import evaluate
     from .links import default_queries
     from .registry import Registry
     from .tracker import as_row, log_history, match
     user = paths.resolve_user(args.user)
-    prof = _load_profile(user, require_approved=True)
+    # re-scoring what was already read makes no requests, so a draft profile is fine unless it adds to the tracker
+    prof = _load_profile(user, require_approved=not args.cached or args.add)
     sources = prof["search"]["sources"]
     if args.source:
         sources = []
@@ -179,7 +180,7 @@ def cmd_discover(args):
             sources.append({"type": typ, "id": sid})
     tracker = _tracker(user, prof)
     registry, from_registry = None, 0
-    if prof["search"].get("use_company_registry") and not args.source:
+    if prof["search"].get("use_company_registry") and not args.source and not args.cached:
         registry = Registry(paths.companies_path(user))
         configured = {(s["type"], str(s.get("id", "")).lower()) for s in sources}
         extra = [b for b in registry.boards() if (b["type"], b["id"].lower()) not in configured]
@@ -193,12 +194,25 @@ def cmd_discover(args):
         sources.sort(key=last_read)
     searches = default_queries(prof)
     sources = [{**s, "queries": searches} if s["type"] == "workday" else s for s in sources]
-    days = args.days or prof["search"].get("recency_days")
+    days = prof["search"].get("recency_days") if args.days is None else args.days
     results, errors, seen, dupes = [], [], 0, 0
     old, excluded, low, flagged = 0, 0, 0, 0
     reasons: Counter = Counter()
     accepted: list[dict] = []
-    for src, found, err in discover.fetch_all(sources):
+    cache_path, cached_info = paths.postings_cache_path(user), {}
+    if args.cached:
+        cache = postings.load(cache_path)
+        wanted = {f"{s['type']}:{s.get('id')}" for s in sources} if args.source else set(cache)
+        entries = [cache[label] for label in cache if label in wanted]
+        if not entries:
+            raise SystemExit("No cached postings yet: run `jsa discover` once.")
+        fetched = [(e["source"], e["jobs"], None) for e in entries]
+        sources = [e["source"] for e in entries]
+        cached_info = {"cached": {"sources": len(entries), "oldest_fetch": min(e["fetched_at"] for e in entries)}}
+    else:
+        fetched = discover.fetch_all(sources)
+        postings.update(cache_path, fetched)
+    for src, found, err in fetched:
         if err:
             errors.append(err)
         if registry and src.get("id"):
@@ -250,7 +264,7 @@ def cmd_discover(args):
                 "company": r["job"]["company"], "title": r["job"]["title"], "location": r["job"].get("location"),
                 "url": r["job"].get("url"), "unknowns": r["evaluation"]["unknowns"]} for r in results[: args.limit]]
     _out({"postings_seen": seen, "candidates": len(results), "duplicates_skipped": dupes, "added_to_tracker": added,
-          "errors": errors, **run, "open_questions": _open_questions(results), "top": summary})
+          "errors": errors, **run, **cached_info, "open_questions": _open_questions(results), "top": summary})
 
 
 def cmd_track(args):
@@ -368,8 +382,13 @@ def cmd_review(args):
         report, done = alerts.resolve_queue(paths.review_queue_path(user), args.limit)
         _finish_alert_run(user, "review_resolve", report, done)
         return
-    _load_profile(user)
+    prof = _load_profile(user)
     entries = alerts.load_queue(paths.review_queue_path(user))
+    if args.action == "summary":
+        from .tracker import read_history
+        _out(alerts.summary(entries, read_history(paths.history_path(user), 10_000),
+                            [r.get("url", "") for r in _tracker(user, prof).rows]))
+        return
     if not args.all:
         entries = [e for e in entries if e["resolution"] == "unresolved"]
     if args.json:
@@ -397,6 +416,8 @@ def cmd_email(args):
                 s["address"], emailconfig.password(s["address"]), paths.review_queue_path(user),
                 days=args.days or prof["search"].get("recency_days") or 7, host=s["host"], folder=s["folder"])
         except mailbox.MailError as e:
+            from .tracker import log_history
+            log_history(paths.history_path(user), {"event": "email_fetch_failed", "reason": str(e)})
             raise SystemExit(str(e))
         _finish_alert_run(user, "email_fetch", report, new)
         return
@@ -549,7 +570,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--source", action="append", help="override sources, e.g. greenhouse:acme")
     s.add_argument("--add", action="store_true", help="add recommend/strong matches to the tracker")
     s.add_argument("--min-score", type=float, default=0)
-    s.add_argument("--days", type=int)
+    s.add_argument("--days", type=int, help="only postings this recent (0 = any age)")
+    s.add_argument("--cached", action="store_true", help="re-score the last postings read, without any requests")
     s.add_argument("--all", action="store_true", help="include excluded and low scores")
     s.add_argument("--limit", type=int, default=25)
     s.set_defaults(fn=cmd_discover)
@@ -578,7 +600,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_alerts)
 
     s = add("review", help="job alerts waiting for you")
-    s.add_argument("action", choices=["list", "resolve"])
+    s.add_argument("action", choices=["list", "resolve", "summary"])
     s.add_argument("--all", action="store_true", help="include resolved items")
     s.add_argument("--limit", type=int, default=20, help="for resolve: links to follow in this run")
     s.add_argument("--json", action="store_true")

@@ -35,6 +35,7 @@ backups/
 tracker*.csv
 history.jsonl
 companies.json
+cache/
 *.db
 *.db-*
 *.sqlite
