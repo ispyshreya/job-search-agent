@@ -4,6 +4,11 @@ All notable changes to this project are documented here. It uses [Semantic Versi
 A change to the profile format bumps `schema_version` and the major version, with a migration note here.
 
 ## Unreleased
+- Title scoring respects job level and ignores generic titles; optional `evaluation.min_title_match`.
+- Requirement checks flag over-reaching evidence for review; unread requirement lines lower confidence; the
+  analysis cache keeps raw model answers and re-checks them on read.
+- `jsa eval`: recall, precision, apply/skip disagreements, false exclusions and per-category counts; a holdout
+  set (`--set holdout`).
 - Scoring: mandatory vs preferred requirements, transferable experience (`requirements` criterion), friction,
   S-D tiers, freshness ordering, credibility flags. Optional `evaluation.fresh_days` and `analysis_model`.
 - `jsa analyze` caches the skill's requirement analysis; `jsa eval label` and `jsa eval failures`.

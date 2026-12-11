@@ -30,17 +30,21 @@ CONCEPTS = {
                          r"front desk|customers?|members?|clients?|guests?|patrons?"),
     "troubleshooting": (r"troubleshoot\w*|diagnos\w+", r"resolv\w+|debug\w*|fix(ed|es|ing)?|problem[- ]solv\w+"),
     "communication": (r"communicat\w+", r"explain\w*|present\w+|train(ed|ing)\b|taught"),
-    "documentation": (r"document\w+|knowledge base", r"guides?|procedures?|instructions|manuals?|runbooks?|wrote"),
+    "documentation": (r"document\w*|knowledge base", r"guides?|procedures?|instructions|manuals?|runbooks?|wrote"),
     "ticketing": (r"ticket\w*|servicenow|jira|zendesk", r"service requests?|logged issues"),
     "active directory": (r"active directory|entra id|azure ad", r"(?!)"),
     "microsoft 365": (r"microsoft 365|office 365|\bm365\b|\bo365\b|outlook|microsoft teams", r"(?!)"),
     "windows": (r"\bwindows\b", r"(?!)"),
     "linux": (r"\blinux\b|\bunix\b", r"(?!)"),
-    "networking": (r"networking|tcp/ip|\bdns\b|\bdhcp\b|\bvpns?\b|firewalls?|\blan\b", r"wireshark|packet"),
+    "networking": (r"networking|network (?:protocols?|traffic|artifacts?|concepts?)|tcp/ip|\bdns\b|\bdhcp\b|\bvpns?\b|firewalls?|\blan\b", r"wireshark|packet"),
     "siem": (r"\bsiem\b|splunk|qradar|sentinel|log analysis", r"(?!)"),
     "incident response": (r"incident (response|management|handling)|security incidents?", r"alerts?|escalat\w+"),
     "access management": (r"access management|\biam\b|user (accounts?|provisioning)|permissions",
                           r"account (setup|problems|access)"),
+    "teaching others": (r"\bteach\w*|\btrain(?:ing)? (?:new|others|team\w*)|onboard\w*|mentor\w*|coach\w*",
+                        r"train\w+|onboard\w+|mentor\w*"),
+    "web technologies": (r"web (?:servers?|applications?|apps?|technolog\w+|development)|\bowasp\b|\bhtml\b|\bcss\b",
+                         r"nginx|apache|\bhtml\b|\bcss\b|rest apis?|javascript|\breact\b|\bdom\b|\bhttp"),
     "scripting": (r"scripting|\bpython\b|powershell|\bbash\b|javascript", r"automat\w+"),
     "databases": (r"\bsql\b|databases?", r"oracle"),
     "cloud": (r"\bazure\b|\baws\b|\bgcp\b|cloud", r"(?!)"),
@@ -105,11 +109,67 @@ def _record(prof: dict):
             developing = e.get("level") == "developing" or context == ["learning"]
             yield (f"skill:{e['skill']}", " ".join([e["skill"], *e.get("aliases", [])]),
                    "professional" in context, developing)
+    for c in bg.get("certifications") or []:
+        if c.get("status", "active") == "active":
+            yield f"cert:{c['name']}", c["name"], True, False
+        elif c.get("status") in ("in_progress", "planned"):
+            yield f"cert:{c['name']}", f"{c['name']} (not completed)", False, True
     recorded = {e["skill"].lower() for e in bg.get("skill_entries") or []}
     for group, names in (bg.get("skills") or {}).items():
         for name in names:
             if name.lower() not in recorded:
                 yield f"skill:{name}", name, group.startswith("professional"), False
+
+
+_ORDER = ("strong", "partial", "missing")
+_DEPTH = re.compile(r"\b(?:administ\w*|admin|tenant|deploy\w*|configur\w*|migrat\w*|architect\w*|provision\w*)\b", re.I)
+_CERT_ASKED = re.compile(r"certif\w*|\b(?:security\+|network\+|a\+|cysa\+|ccna|cissp|cism|cisa|itil)(?![\w+])", re.I)
+_NOT_DONE = re.compile(r"\b(?:studying|working toward|working towards|in progress|pursuing|preparing for|planned|"
+                       r"not completed|scheduled to take)\b", re.I)
+_PLAIN = {"experience", "knowledge", "ability", "strong", "skills", "working", "with", "and", "the", "years",
+          "using", "have", "that", "from", "this", "your", "will", "must", "able", "other", "related"}
+
+
+def _terms(text: str) -> set[str]:
+    """Significant words cut to six letters, so network / networking and document / documentation match."""
+    return {w[:6] for w in re.findall(r"[a-z0-9+#]+", text.lower()) if len(w) >= 4 and w not in _PLAIN}
+
+
+def review(requirement: str, evidence: list[dict]) -> tuple[str | None, list[str]]:
+    """(the highest status the cited evidence can support, or None; why it needs a person's review).
+
+    Cheap keyword checks only. They catch common over-reach, such as use cited as administration, lab work as
+    production, or a study plan as a certificate. They cannot prove that evidence supports a requirement.
+    """
+    reasons, cap = [], None
+
+    def lower(to: str):
+        nonlocal cap
+        cap = to if cap is None or _ORDER.index(to) > _ORDER.index(cap) else cap
+
+    if not evidence:
+        return None, reasons
+    if _EXPERIENCED.search(requirement) and not any(e["professional"] and not e["developing"] for e in evidence):
+        reasons.append("evidence is not professional, but the requirement asks for production or years of experience")
+        lower("missing")
+    if _CERT_ASKED.search(requirement) and not any(
+            e["source"].startswith("cert:") and not e["developing"] for e in evidence):
+        pending = any(e["developing"] or _NOT_DONE.search(e["text"]) for e in evidence)
+        reasons.append("the certification is not completed" if pending else
+                       "no completed certification is cited for a certification requirement")
+        lower("partial")
+    related = any(
+        any(re.search(direct, requirement, re.I) and (re.search(direct, e["text"], re.I)
+                                                      or re.search(transfer, e["text"], re.I))
+            for direct, transfer in CONCEPTS.values()) or _terms(requirement) & _terms(e["text"])
+        for e in evidence)
+    if not related:
+        reasons.append("cited evidence looks unrelated to the requirement: no shared concept or terms")
+        lower("partial")
+    if _DEPTH.search(requirement) and not any(_DEPTH.search(e["text"]) for e in evidence):
+        reasons.append("evidence shows use, not the administration, configuration or ownership the requirement asks for")
+        lower("partial")
+    return cap, reasons
 
 
 def _evidence(concept: str, record) -> list[dict]:
@@ -118,7 +178,7 @@ def _evidence(concept: str, record) -> list[dict]:
     for source, text, professional, developing in record:
         said = re.search(direct, text, re.I)
         if said or re.search(transfer, text, re.I):
-            out.append({"source": source, "professional": professional, "transferable": not said,
+            out.append({"source": source, "text": text, "professional": professional, "transferable": not said,
                         "developing": developing})
     out.sort(key=lambda e: (not e["professional"], e["transferable"], e["developing"]))
     return out[:3]
@@ -132,26 +192,34 @@ def _status(line: str, evidence: list[dict]) -> str:
     return "missing" if _EXPERIENCED.search(line) else "partial"
 
 
-def summarize(requirements: list[dict], unassessed: list[str], source: str) -> dict:
-    """Preferred requirements are reported but never lower the score."""
+def summarize(requirements: list[dict], unassessed: list[str], source: str, unread_required: int = 0) -> dict:
+    """Preferred requirements are reported but never lower the score. Required lines the rules couldn't read count
+    half as much, as neutral, so a posting mostly unread can't score as a clear match."""
     mandatory = [r for r in requirements if r["kind"] == "required"]
     score = level = None
     if mandatory:
         points = {"strong": 1.0, "partial": 0.5, "missing": 0.0}
-        score = round(sum(points[r["status"]] for r in mandatory) / len(mandatory), 2)
+        score = round((sum(points[r["status"]] for r in mandatory) + 0.25 * unread_required)
+                      / (len(mandatory) + 0.5 * unread_required), 2)
         level = "strong" if score >= 0.7 else "partial" if score >= 0.35 else "missing"
-    return {"level": level, "score": score, "requirements": requirements, "unassessed": unassessed, "source": source}
+    flagged = [r["text"] for r in mandatory if r.get("review")]
+    if unread_required > len(mandatory):
+        flagged.append(f"{unread_required} required lines were not understood by the rules")
+    return {"level": level, "score": score, "requirements": requirements, "unassessed": unassessed, "source": source,
+            "needs_review": bool(flagged), "review_requirements": flagged,
+            "unread_required": unread_required}
 
 
 def assess(job: dict, prof: dict) -> dict:
     record = list(_record(prof))
     blocked = [str(t).lower() for t in (prof.get("background") or {}).get("do_not_claim") or []]
     record = [r for r in record if not any(t in r[1].lower() for t in blocked)]
-    results, unassessed = [], []
+    results, unassessed, unread = [], [], 0
     for kind, line in _requirement_lines(job.get("description") or ""):
         found = [c for c, (direct, _) in CONCEPTS.items() if re.search(direct, line, re.I)]
         if not found:
             unassessed.append(line[:200])
+            unread += kind == "required"
             continue
         per = {c: _evidence(c, record) for c in found}
         states = [_status(line, per[c]) for c in found]
@@ -159,8 +227,11 @@ def assess(job: dict, prof: dict) -> dict:
             status = next(s for s in ("strong", "partial", "missing") if s in states)
         else:
             status = states[0] if len(set(states)) == 1 else "partial"
-        evidence = {e["source"]: {k: e[k] for k in ("source", "professional", "transferable")}
-                    for c in found for e in per[c]}
-        results.append({"text": line[:200], "kind": kind, "status": status, "concepts": found,
-                        "evidence": list(evidence.values())})
-    return summarize(results, unassessed, "rules")
+        cited = {e["source"]: e for c in found for e in per[c]}
+        cap, why = review(line, list(cited.values()))
+        if cap and _ORDER.index(cap) > _ORDER.index(status):
+            status = cap
+        results.append({"text": line[:200], "kind": kind, "status": status, "concepts": found, "review": why,
+                        "evidence": [{k: e[k] for k in ("source", "professional", "transferable")}
+                                     for e in cited.values()]})
+    return summarize(results, unassessed, "rules", unread)

@@ -219,6 +219,7 @@
             "B": {"type": "number", "minimum": 0, "maximum": 10}, "C": {"type": "number", "minimum": 0, "maximum": 10}
           }
         },
+        "min_title_match": {"type": "number", "minimum": 0, "maximum": 1, "description": "Postings whose title scores below this are held under the recommend threshold, however well other criteria score."},
         "fresh_days": {"type": "integer", "minimum": 1, "default": 2, "description": "Postings newer than this many days rank first within their tier."},
         "analysis_model": {"type": "string", "description": "Model used for requirement analysis; part of the cache key."},
         "hard_filters": {"type": "array", "items": {"$ref": "#/$defs/rule"}},

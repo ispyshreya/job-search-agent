@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-11. Specification: [SPEC.md](SPEC.md).
+Last updated: 2026-12-12. Specification: [SPEC.md](SPEC.md).
 
 ## Where things stand
 | Phase | State |
@@ -30,32 +30,48 @@ logs free of link host names and email file names.
 Tests: 629 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
 
 **Phase 3 (branch `phase-3-scoring`, draft PR #4 stacked on PR #3):**
-- Eligibility pass / fail / unknown; confirmed misses excluded only with `pipeline.enforce_eligibility`.
+- Eligibility pass / fail / unknown; confirmed misses excluded only with `pipeline.enforce_eligibility` (off).
 - Mandatory vs preferred read from headings and wording; alternatives ("or", "or equivalent experience").
-- Requirement matching against confirmed facts, positions and skills, labelled professional or not and
-  transferred or direct. Scored only when the profile has a `requirements` criterion.
+- Requirement matching against confirmed facts, positions, skills and certifications, labelled professional or
+  not and transferred or direct. Lines the rules can't read count as unknown and lower confidence.
 - Friction, S-D tiers, freshness ordering, credibility flags; years over the limit never score 0.
-- `jsa analyze pending | save`: cached LLM requirement analysis, refused unless it cites confirmed evidence.
-- `jsa eval label | failures | report`: blind sample of 25, rejection check, agreement report.
-- Fixed: escaped HTML in descriptions; a location list including Florida rejected because it also named
-  another country; framework knowledge read as a certification requirement.
+- `jsa analyze pending | save`: the cache keeps the model's raw answer and checks it again on every read.
+- `jsa eval label | failures | report`, with `--set holdout` for a separate set; metrics beyond accuracy.
 
-Tests: 747 passed, 3 skipped.
+**Independent review, 2026-12-11 (all addressed, tests kept):**
+1. *Evidence checks.* Cited ids must exist, and keyword rules cap and flag claims that over-reach (printer
+   setup cited for Active Directory administration, academic Linux for production, routine Microsoft 365 use for
+   tenant administration, in-progress certificates). **These checks do not verify that evidence supports a
+   requirement**; flagged items are marked `needs_review`, and the cache entry says relevance is checked by
+   keyword overlap only. Posting text can't change the profile, permissions, mode or tier (tested).
+2. *Title scoring.* Whole-word phrase matching with level words: Analyst III, Director, Manager and generic
+   titles no longer score 1.0.
+3. *Requirements criterion* (weight 2) added to the local profile; other criteria untouched.
+4. *Evaluation quality and holdout* built (below).
+5. *Live analysis* run on three postings (below).
+
+Found along the way and fixed: remote roles based in another country now fail for Florida; the analysis queue
+lists each cache key once; entity-escaped HTML; a location list including Florida; framework knowledge read as a
+certification requirement; control characters in source (guard test added).
+
+Tests: 815 passed, 3 skipped.
 
 Phase 3 was built while Phase 2 still waits for the real alert import, which it doesn't depend on.
 
 ## Phase 3 acceptance
 | Criterion | State |
 |---|---|
-| The eval harness runs; disagreements listed with reasons | Harness works on synthetic data; **no real labels yet** |
-| Eligibility rejections checked before enforcing | 345 of 772 cached postings fail, all on location or remote residency; audited by Claude, **awaiting the user** |
-| Real LLM analysis round trip | **Not run** |
+| Eval harness runs; disagreements listed with reasons | Works on synthetic data; **no real labels yet** |
+| Eligibility rejections checked before enforcing | 345 of 772 cached postings fail, all on location or remote residency; Claude audited every distinct reason, **awaiting the user** |
+| Real LLM analysis round trip | **Run on 3 postings** (Claude as the model); the cache was used on the second pass with no new model answer; **awaiting the user's review** |
+| Holdout check after scoring changes | Holdout drawn and frozen (25, shares none with the main 25; 10 are fallback fills); **not labeled** |
 
-## Phase 2 acceptance
-| Criterion | State |
-|---|---|
-| A forced failure in one source leaves the others working | **Met** (tests, and live on 2026-11-30) |
-| Imports the user's real alerts | **Not met**: waiting for the user's local email setup |
+Shortlist finding (cached postings, your profile): only 7 postings have a title match of 0.8 or better, and 4 fail
+on location; the two best local ones (Stefanini, Florida) have no description (SmartRecruiters). Before the
+fixes 14 of 19 recommendable postings had a title match of 0; the requirements criterion alone raised that to 19
+of 24 because generic requirements such as communication match transferable experience. With
+`evaluation.min_title_match: 0.5` (off in the local profile) 3 remain, none unrelated. The shortlist is limited by
+discovery coverage, not only scoring.
 
 ## Candidate questions
 Already answered and recorded in the local profile (don't ask again): work authorization, salary settings,
@@ -65,7 +81,10 @@ Open: driver's license; security clearance (held or not); one skill still unconf
 listed under `gaps` in the profile.
 
 ## Waiting on the user
-- Label the sample: `jsa eval label`.
+- Label the sample: `jsa eval label`; later the holdout: `jsa eval label --set holdout`.
+- Decide whether to set `evaluation.min_title_match: 0.5` in your profile.
+- Decide whether professional facts not linked to your position (facts whose text begins "Professional:") should
+  be linked, since unlinked facts are scored as non-professional.
 - Check the rejections: `jsa eval failures`. Enforcement stays off until then.
 - Approve the local profile (it is a draft, so live `discover` won't run; `--cached` does).
 - Gmail setup for Phase 2.
@@ -104,6 +123,11 @@ Phase 2 stays partial until `email fetch` has run against the real mailbox and t
 - Partial title overlap still ranks some unrelated roles as promising.
 - Language requirements in titles aren't read. Salary ranking by preferred and strong-offer values isn't built.
 - Reposts are detected only by wording or by identical listings within one run.
+- Keyword checks on cited evidence are crude (shared words and a short concept list). A claim that passes them
+  is not thereby verified.
+- Generic requirements (communication, documentation) match transferable experience for any job; the title
+  minimum, not the requirements score, keeps unrelated roles off the shortlist.
+- SmartRecruiters and Workday postings carry no descriptions, so they can't be read or analysed.
 
 ## Decisions
 - Manual submission is not the end goal. Dry-run and assisted come first; batch approval and then opt-in

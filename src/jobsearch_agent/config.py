@@ -59,6 +59,9 @@ def settings(prof: dict) -> list[dict]:
     put("pipeline.enforce_employment_types", bool(pipe.get("enforce_employment_types")), "enforced",
         "switch for objectives.employment_types")
     ev = prof.get("evaluation") or {}
+    floor = ev.get("min_title_match")
+    put("evaluation.min_title_match", floor, "enforced" if floor is not None else "inactive",
+        "titles scoring below this are never recommended" if floor is not None else "set e.g. 0.5 to stop unrelated titles being recommended")
     put("evaluation.fresh_days", ev.get("fresh_days", 2), "enforced", "newer postings rank first within a tier")
     put("evaluation.analysis_model", ev.get("analysis_model", "claude-code"), "enforced",
         "part of the requirement-analysis cache key")

@@ -13,6 +13,7 @@ from .evaluate import evaluate
 
 LABELS = ("apply", "maybe", "skip", "unsure")
 ELIGIBILITY = ("pass", "fail", "unknown")
+CATEGORIES = ("promising", "borderline", "unrelated", "failure", "unknown")
 
 
 def predict(result: dict, prof: dict) -> str:
@@ -32,11 +33,15 @@ def _reasons(result: dict) -> list[str]:
             + result["adjustments_and_caps"])
 
 
-def run(entries: list, prof: dict, folder: Path | None = None) -> dict:
+def _ratio(n: int, d: int) -> str:
+    return f"{n}/{d} ({round(100 * n / d)}%)" if d else f"{n}/{d} (n/a)"
+
+
+def run(entries: list, prof: dict, folder: Path | None = None, buckets: dict | None = None) -> dict:
     if not isinstance(entries, list) or not entries:
         raise ValueError("the label file must be a list with at least one entry")
     agreed = unsure = eligible_agreed = eligible_labeled = 0
-    disagreements = []
+    disagreements, rows, false_exclusions = [], [], []
     for n, entry in enumerate(entries, 1):
         entry = entry if isinstance(entry, dict) else {}
         if entry.get("label") not in LABELS:
@@ -52,6 +57,11 @@ def run(entries: list, prof: dict, folder: Path | None = None) -> dict:
         result = evaluate(jobs.normalize(raw), prof)
         who = {"entry": n, "company": raw.get("company"), "title": raw["title"]}
         got = predict(result, prof)
+        category = entry.get("bucket") or (buckets or {}).get(entry.get("id")) or "unassigned"
+        if entry["label"] != "unsure":
+            rows.append((category, entry["label"], got))
+            if result["verdict"] == "excluded" and entry["label"] in ("apply", "maybe"):
+                false_exclusions.append({**who, "you": entry["label"], "reasons": _reasons(result)})
         if entry["label"] == "unsure":
             unsure += 1
         elif got == entry["label"]:
@@ -68,7 +78,23 @@ def run(entries: list, prof: dict, folder: Path | None = None) -> dict:
                 disagreements.append({**who, "about": "eligibility", "you": expected, "engine": found["status"],
                                       "reasons": found["failures"] + found["questions"] + found["notes"]
                                       or ["no requirement was detected in the posting"]})
+    said_apply = [r for r in rows if r[1] == "apply"]
+    engine_apply = [r for r in rows if r[2] == "apply"]
+    metrics = {
+        "apply_recall": _ratio(sum(r[2] == "apply" for r in said_apply), len(said_apply)),
+        "recommendation_precision": _ratio(sum(r[1] == "apply" for r in engine_apply), len(engine_apply)),
+        "you_apply_engine_skip": sum(r[2] == "skip" for r in said_apply),
+        "you_skip_engine_apply": sum(r[1] == "skip" for r in engine_apply),
+        "false_exclusions": len(false_exclusions),
+    }
+    per_category = {}
+    for name in sorted({r[0] for r in rows} | set(CATEGORIES)):
+        mine = [r for r in rows if r[0] == name]
+        per_category[name] = {"labeled": len(mine), "agreed": sum(r[1] == r[2] for r in mine),
+                              "you": {k: sum(r[1] == k for r in mine) for k in ("apply", "maybe", "skip")},
+                              "engine": {k: sum(r[2] == k for r in mine) for k in ("apply", "maybe", "skip")}}
     return {"labeled": len(entries), "label_agreement": f"{agreed}/{len(entries) - unsure}",
-            "unsure": unsure,
+            "unsure": unsure, "metrics": metrics, "per_category": per_category,
+            "false_exclusion_list": false_exclusions,
             "eligibility_agreement": f"{eligible_agreed}/{eligible_labeled}", "disagreements": disagreements,
             "llm_calls": 0}

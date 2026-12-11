@@ -23,7 +23,7 @@ def posting(text="Requirements\n- Help people with computers"):
 
 
 def answer(**kw):
-    req = {"text": "Help people with computers", "kind": "required", "status": "strong",
+    req = {"text": "Resolve account problems", "kind": "required", "status": "strong",
            "evidence": ["f1"], **kw}
     return {"requirements": [req]}
 

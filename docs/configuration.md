@@ -104,7 +104,11 @@ Run `python jsa.py eval label`. It draws 25 postings from the cache once, shows 
 verdict, and saves your answer (A apply, M maybe, S skip, U unsure, Q quit) after each one, so you can stop and
 resume. Labels live in `eval/` next to your profile in the data folder, never in the repository.
 
-Then `python jsa.py eval` lists each disagreement with its reasons, and `python jsa.py eval failures` shows a
+Run `python jsa.py eval label --set holdout` for a second, separate set. Tune scoring against the main set only,
+then check the holdout once: its report withholds item detail and counts each run.
+
+Then `python jsa.py eval` reports apply recall, recommendation precision, apply-versus-skip disagreements, false
+exclusions and per-category results with raw counts, and lists each disagreement with its reasons, and `python jsa.py eval failures` shows a
 spread of eligibility rejections with the text behind each (postings you haven't labeled yet are left out).
 
 ## Requirement matching
@@ -112,3 +116,6 @@ spread of eligibility rejections with the text behind each (postings you haven't
 Add `{id: requirements, weight: 2}` to `evaluation.criteria` to let stated requirements affect the score.
 `evaluation.fresh_days` (default 2) orders newer postings first within a tier. `jsa analyze pending` and
 `jsa analyze save` cache the skill's reading of requirements; see `workflows/evaluation.md`.
+
+`evaluation.min_title_match` (for example 0.5) keeps postings whose title doesn't resemble your targets under the
+recommend threshold, however well they score on location or arrangement.

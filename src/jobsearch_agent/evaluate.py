@@ -92,25 +92,71 @@ def excluded_roles(title: str, objectives: dict) -> list[str]:
     return [p for p in objectives.get("role_titles_exclude") or [] if _norm_phrase(p) in t]
 
 
+# Words that make a title a different job level. "II" and "2" are a step up; the rest are well above entry level.
+_SENIOR = {"senior", "lead", "principal", "staff", "manager", "director", "head", "vp", "vice", "president", "chief",
+           "architect", "supervisor", "iii", "iv", "v", "vi", "3", "4"}
+_STEP_UP = {"ii", "2"}
+# Words that say what kind of worker, not which field. A title made only of these tells us nothing.
+_NEUTRAL = {"entry", "level", "junior", "jr", "associate", "tier", "1", "i", "remote", "hybrid", "onsite", "it", "full",
+            "time", "part", "contract", "temporary", "new", "grad", "graduate"}
+_GENERIC = {"analyst", "specialist", "technician", "associate", "coordinator", "representative", "administrator",
+            "engineer", "support", "assistant", "consultant", "agent", "officer", "clerk", "tech", "of", "the", "and"}
+
+
+def _words(text: str) -> list[str]:
+    return _norm_phrase(text).split()
+
+
+def _find(words: list[str], phrase: list[str]) -> int | None:
+    for i in range(len(words) - len(phrase) + 1):
+        if words[i:i + len(phrase)] == phrase:
+            return i
+    return None
+
+
 def c_title(job, prof):
+    """1.0 only when a target title or synonym appears whole, as words, with no other job level in the title."""
     title = job.get("title", "")
-    tl = title.lower()
-    best, best_t = 0.0, None
-    for t in prof["objectives"]["target_titles"]:
-        if t.lower() in tl or tl in t.lower():
-            return 1.0, f"title matches target '{t}'"
-        tt = _tokens(t)
-        if tt:
-            ov = len(tt & _tokens(title)) / len(tt)
-            if ov > best:
-                best, best_t = ov, t
-    for family, phrases in (prof["objectives"].get("title_synonyms") or {}).items():
-        for phrase in phrases:
-            if _norm_phrase(phrase) in _norm_phrase(title):
-                return 1.0, f"title matches '{phrase}' ({family.replace('_', ' ')})"
-    if best_t is None or best == 0:
-        return 0.0, "title doesn't resemble any target title"
-    return round(best, 2), f"title partially matches '{best_t}' ({best:.0%} of its words)"
+    words = _words(re.split(r"\s[-–—|]\s|[,(|/:]", title)[0]) or _words(title)  # before any "- Miami" tail
+    phrases = [(t, None) for t in prof["objectives"]["target_titles"]]
+    for family, items in (prof["objectives"].get("title_synonyms") or {}).items():
+        phrases += [(p, family) for p in items]
+    best, why = 0.0, "title doesn't resemble any target title"
+    for phrase, family in phrases:
+        target = _words(phrase)
+        at = _find(words, target) if target else None
+        if at is None:
+            continue
+        extras = words[:at] + words[at + len(target):]
+        label = f"'{phrase}'" + (f" ({family.replace('_', ' ')})" if family else "")
+        found = {w for w in extras if w in _SENIOR}
+        if found:
+            score, note = 0.3, f"title names a more senior level ({', '.join(sorted(found))}) than {label}"
+        elif any(w in _STEP_UP for w in extras):
+            score, note = 0.6, f"title is a second level of {label}"
+        elif [w for w in extras if w not in _NEUTRAL | _GENERIC]:
+            score, note = 0.6, f"title adds other words to {label}: {' '.join(extras)}"
+        else:
+            score, note = 1.0, f"title matches {'target ' if family is None else ''}{label}"
+        if score > best:
+            best, why = score, note
+    if best:
+        return best, why
+    # no whole phrase: compare words, but generic words alone never make a match
+    mine = set(_tokens(title))
+    for target in prof["objectives"]["target_titles"]:
+        want = set(_tokens(target))
+        if not want:
+            continue
+        overlap = len(want & mine) / len(want)
+        if not (want - _GENERIC) & mine:
+            overlap = min(overlap, 0.3)
+        if mine & _SENIOR or set(words) & _SENIOR:
+            overlap = min(overlap, 0.3)
+        overlap = min(overlap, 0.7)
+        if overlap > best:
+            best, why = round(overlap, 2), f"title partially matches '{target}' ({overlap:.0%} of its words)"
+    return best, why
 
 
 def c_content(job, prof):
@@ -410,6 +456,12 @@ def evaluate(job: dict, prof: dict, analysis: dict | None = None) -> dict:
         if rule_matches(adj, job):
             raw += adj["points"]
             notes.append(f"{adj['points']:+g}: {_rule_text(adj)}")
+    floor = ev.get("min_title_match")
+    if floor is not None and c_title(job, prof)[0] < floor:
+        limit = round(ev.get("recommend_threshold", 6) - 0.1, 1)
+        if raw > limit:
+            raw = limit
+            notes.append(f"capped at {limit:g}: title doesn't resemble your targets closely enough (minimum {floor:g})")
     for cap in ev.get("caps", []):
         if rule_matches(cap, job) and raw > cap["max_score"]:
             raw = cap["max_score"]

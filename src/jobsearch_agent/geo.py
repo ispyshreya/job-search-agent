@@ -169,6 +169,8 @@ def _restrictions(text: str, home: str) -> dict[str, str]:
 def _location_verdict(location: str, home: str) -> str | None:
     found, us = states_in(location), bool(_US.search(location))
     if "remote" not in location.lower():
+        if _foreign(location) and not us and not found:
+            return "narrow"  # the posting is remote and based in another country
         return "us" if us and not found else None
     if home in found:
         return "allow"

@@ -47,10 +47,10 @@ def _buckets(job: dict, prof: dict) -> set[str]:
     return found
 
 
-def sample(pool: list[dict], prof: dict, seed: int | None = None) -> list[dict]:
+def sample(pool: list[dict], prof: dict, seed: int | None = None, exclude: set | None = None) -> list[dict]:
     """25 postings by quota, in random order. A short bucket is filled from whatever is left."""
     rng = random.Random(seed)
-    unique = {item_id(j): j for j in pool if (j.get("description") or "").strip()}
+    unique = {item_id(j): j for j in pool if (j.get("description") or "").strip() and item_id(j) not in (exclude or set())}
     items = [{"id": i, "bucket": None, "can": _buckets(j, prof), "job": j} for i, j in unique.items()]
     rng.shuffle(items)
     chosen, taken, names, per_company = [], set(), set(), {}
@@ -107,27 +107,34 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def load_session(folder: Path) -> list[dict]:
+def _files(name: str) -> tuple[str, str]:
+    return ("session.json", "labels.yaml") if name == "dev" else (f"{name}-session.json", f"{name}-labels.yaml")
+
+
+def load_session(folder: Path, name: str = "dev") -> list[dict]:
     try:
-        return json.loads((Path(folder) / "session.json").read_text(encoding="utf-8"))
+        return json.loads((Path(folder) / _files(name)[0]).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
 
 
-def _load_labels(folder: Path) -> list[dict]:
-    path = Path(folder) / "labels.yaml"
+def _load_labels(folder: Path, name: str = "dev") -> list[dict]:
+    path = Path(folder) / _files(name)[1]
     return (yaml.safe_load(path.read_text(encoding="utf-8")) or []) if path.is_file() else []
 
 
-def label(folder: Path, pool: list[dict], prof: dict, ask=input, say=print, seed: int | None = None) -> dict:
+def label(folder: Path, pool: list[dict], prof: dict, ask=input, say=print, seed: int | None = None,
+          name: str = "dev") -> dict:
+    """`name` is "dev" for the set you tune against, or "holdout": a disjoint set kept for checking afterwards."""
     folder = Path(folder)
-    items = load_session(folder)
+    items = load_session(folder, name)
     if not items:
-        items = sample(pool, prof, seed)
+        used = {i["id"] for i in load_session(folder)} if name != "dev" else set()
+        items = sample(pool, prof, seed, exclude=used)
         if not items:
             raise ValueError("no cached postings with descriptions: run `jsa discover` first")
-        _write(folder / "session.json", json.dumps(items, ensure_ascii=False))
-    entries = _load_labels(folder)
+        _write(folder / _files(name)[0], json.dumps(items, ensure_ascii=False))
+    entries = _load_labels(folder, name)
     done = {e.get("id") for e in entries}
     for item in [i for i in items if i["id"] not in done]:
         say(render(item["job"], sum(i["id"] in done for i in items) + 1, len(items)))
@@ -139,18 +146,20 @@ def label(folder: Path, pool: list[dict], prof: dict, ask=input, say=print, seed
                 answer = "q"
         if answer == "q":
             break
-        entries.append({"id": item["id"], "label": KEYS[answer],
+        entries.append({"id": item["id"], "label": KEYS[answer], "bucket": item["bucket"],
                         "job": {k: item["job"][k] for k in _KEPT if item["job"].get(k) not in (None, "")}})
         done.add(item["id"])
-        _write(folder / "labels.yaml", yaml.safe_dump(entries, sort_keys=False, allow_unicode=True, width=100))
+        _write(folder / _files(name)[1], yaml.safe_dump(entries, sort_keys=False, allow_unicode=True, width=100))
     answered = sum(i["id"] in done for i in items)
     return {"labeled": answered, "remaining": len(items) - answered}
 
 
 def failures(folder: Path, pool: list[dict], prof: dict, limit: int = 20) -> dict:
     """A spread of eligibility failures with the text behind each, leaving out postings still to be labeled."""
-    labeled = {e.get("id") for e in _load_labels(folder)}
-    hidden = {i["id"] for i in load_session(folder)} - labeled
+    hidden = set()
+    for name in ("dev", "holdout"):  # postings still waiting to be labeled stay unseen
+        done = {e.get("id") for e in _load_labels(folder, name)}
+        hidden |= {i["id"] for i in load_session(folder, name)} - done
     groups: dict[str, dict] = {}
     counts: dict[str, int] = {}
     total = 0

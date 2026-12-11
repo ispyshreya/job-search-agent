@@ -177,12 +177,15 @@ def cmd_analyze(args):
         _out({"saved": args.key, "level": entry["level"], "score": entry["score"]})
         return
     cutoff = (prof["evaluation"].get("tier_cutoffs") or {}).get("C", 5.5)
-    waiting, cached = [], 0
+    waiting, cached, seen = [], 0, set()
     for job in _cached_postings(user):
         r = evaluate(job, prof)
         if (not (job.get("description") or "").strip() or r["verdict"] == "excluded"
                 or r["eligibility"]["status"] == "fail" or r["rule_score"] < cutoff):
             continue
+        if analysis.key(job, prof) in seen:
+            continue  # the same text under another location is one analysis
+        seen.add(analysis.key(job, prof))
         if analysis.lookup(path, job, prof):
             cached += 1
         else:
@@ -190,7 +193,8 @@ def cmd_analyze(args):
     waiting.sort(key=lambda pair: rank(pair[0]))
     _out({"instructions": analysis.INSTRUCTIONS, "already_cached": cached, "waiting": len(waiting),
           "evidence": analysis.evidence_list(prof),
-          "items": [{"key": analysis.key(j, prof), "company": j.get("company"), "title": j.get("title"),
+          "items": [{"key": analysis.key(j, prof), "untrusted_text": True, "company": j.get("company"),
+                     "title": j.get("title"),
                      "location": j.get("location"), "description": j["description"][:6000]}
                     for _, j in waiting[: args.limit]]})
 
@@ -208,15 +212,25 @@ def cmd_eval(args):
                 _out(labeling.failures(folder, _cached_postings(user), prof, args.limit))
             else:
                 sys.stdout.reconfigure(errors="replace")
-                _out(labeling.label(folder, _cached_postings(user), prof))
+                _out(labeling.label(folder, _cached_postings(user), prof, name=args.set))
         except ValueError as e:
             raise SystemExit(str(e))
         return
-    path = Path(args.labels) if args.labels else folder / "labels.yaml"
+    holdout = args.set == "holdout"
+    path = Path(args.labels) if args.labels else folder / ("holdout-labels.yaml" if holdout else "labels.yaml")
     if not path.is_file():
         raise SystemExit(f"No label file at {path}. See 'Checking the scoring' in docs/configuration.md.")
     try:
-        _out(run(yaml.safe_load(path.read_text(encoding="utf-8")), prof, path.parent))
+        report = run(yaml.safe_load(path.read_text(encoding="utf-8")), prof, path.parent)
+        if holdout:
+            counter = folder / "holdout-runs.json"
+            runs = (json.loads(counter.read_text()) if counter.is_file() else 0) + 1
+            counter.write_text(json.dumps(runs))
+            report = {**{k: v for k, v in report.items() if k not in ("disagreements", "false_exclusion_list")},
+                      "disagreement_count": len(report["disagreements"]), "times_evaluated": runs,
+                      "warning": "Holdout set: item detail is withheld. Do not tune scoring against it; each run "
+                                 "is counted. Tune on the main set, then check here once."}
+        _out(report)
     except (ValueError, OSError, yaml.YAMLError) as e:
         raise SystemExit(f"{path}: {e}")
 
@@ -660,6 +674,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="label: judge sampled postings; failures: check eligibility rejections")
     s.add_argument("--labels", help="label file (default: eval/labels.yaml in your data folder)")
     s.add_argument("--limit", type=int, default=20, help="how many failures to show")
+    s.add_argument("--set", choices=["dev", "holdout"], default="dev",
+                   help="holdout: a separate set kept for checking after scoring changes")
     s.set_defaults(fn=cmd_eval)
     s = add("analyze", help="queue and cache the skill's reading of job requirements")
     s.add_argument("action", choices=["pending", "save"])
