@@ -48,6 +48,21 @@ def age_days(job: dict) -> int | None:
         return None
 
 
+def open_status(job: dict, prof: dict) -> str:
+    """current | stale | undated. Off (always current) unless `evaluation.stale_days` is set.
+
+    A board lists a posting while it is published, but a listing years old is usually an evergreen or forgotten
+    requisition, and one with no date can't be checked. Neither counts as a current opening.
+    """
+    limit = prof["evaluation"].get("stale_days")
+    if not limit:
+        return "current"
+    age = age_days(job)
+    if age is None:
+        return "undated"
+    return "stale" if age > limit else "current"
+
+
 def is_fresh(job: dict, prof: dict) -> bool:
     age = age_days(job)
     return age is not None and age < prof["evaluation"].get("fresh_days", 2)

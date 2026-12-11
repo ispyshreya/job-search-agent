@@ -33,6 +33,7 @@ RATE_LIMIT_DELAY = 30.0       # when a 429 doesn't say how long to wait
 MAX_WAIT = 60.0               # a longer Retry-After is honoured by suspending instead of sleeping
 MAX_REDIRECTS = 5
 RETRY_CODES = frozenset({429, 500, 502, 503, 504})
+SLOW_HOSTS = {"api.smartrecruiters.com": 2}   # posting detail reads: twice the usual gap between requests
 WORKDAY = "workday"
 WORKDAY_INTERVAL = 5.0
 WORKDAY_REQUEST_BUDGET = 30   # per run; boards left over go first next time
@@ -194,7 +195,7 @@ class Client:
     def _send(self, host: str, url: str, body: dict | None = None) -> httpx.Response:
         workday = bool(_WORKDAY_HOST.fullmatch(host))
         key = WORKDAY if workday else host
-        interval = WORKDAY_INTERVAL if workday else self._min_interval
+        interval = WORKDAY_INTERVAL if workday else self._min_interval * SLOW_HOSTS.get(host, 1)
         with self._workday if workday else nullcontext():
             self._check_suspended(key)
             attempt = 0
@@ -245,6 +246,16 @@ class Client:
                 raise StatusError(response.status_code, url)
             return response.json()
         raise BlockedURL("too many redirects")
+
+    def get_json_cached(self, url: str):
+        """get_json, remembering a successful answer for CACHE_TTL so a repeat run asks nothing."""
+        name = "get-" + hashlib.sha256(url.encode()).hexdigest()[:32]
+        cached = self._cached(name)
+        if cached is not None:
+            return cached
+        data = self.get_json(url)
+        self._store(name, data)
+        return data
 
     def post_json(self, url: str, body: dict):
         host = check_listing_post(url, body)

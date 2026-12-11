@@ -54,7 +54,7 @@ Found along the way and fixed: remote roles based in another country now fail fo
 lists each cache key once; entity-escaped HTML; a location list including Florida; framework knowledge read as a
 certification requirement; control characters in source (guard test added).
 
-Tests: 850 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
+Tests: 867 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
 
 Phase 3 was built while Phase 2 still waits for the real alert import, which it doesn't depend on.
 
@@ -72,6 +72,11 @@ postings reach the shortlist and 4 have a description; 1 to 3 are usable and non
 postings are kept for `secondary_review`, not dropped. The limit is discovery coverage: every board read is a
 software or security vendor, and the nine Workday boards (education, healthcare, corporate IT) were never read.
 Full audit and proposals: local `reports/discovery-audit-2026-12-11.md` (counts only here).
+
+**Discovery (2026-12-11, approved by the user):** SmartRecruiters paging and detail reads (capped, paced, cached,
+fixed destination), `stale_days` listing split. Workday detail reads and NEOGOV: amendments drafted in a local report
+for the user's review; nothing enabled and `docs/safety.md` unchanged. Role-first discovery assessed: most South
+Florida IT employers are on systems the engine can't read, so alerts and web search come first.
 
 **Scope and geography (2026-12-11, smallest changes only):** `geography` class on each evaluation (local, US remote,
 Florida relocation, out-of-state relocation, international, ambiguous); `discover` lists relocation and

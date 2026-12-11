@@ -4,6 +4,11 @@ All notable changes to this project are documented here. It uses [Semantic Versi
 A change to the profile format bumps `schema_version` and the major version, with a migration note here.
 
 ## Unreleased
+- SmartRecruiters: pages beyond the first 100 postings (cap 1,000 a company, reported as incomplete when hit) and,
+  with `search.read_posting_details: true`, reads the public detail page of postings that already look worth
+  reading (cap 20 a run, paced, cached 12 h, one fixed destination built from validated ids).
+- `evaluation.stale_days`: postings older than that, or undated, are listed as `stale_or_unverified` and never
+  count as current recommendations.
 - Geography classes (local, US remote, Florida relocation, out-of-state relocation, international, ambiguous) on
   every evaluation; `discover` lists relocation and to-investigate postings apart from the local shortlist and
   counts out-of-scope ones. International is off unless `objectives.relocation` has `willing` and `international`.

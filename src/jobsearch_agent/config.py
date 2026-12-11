@@ -66,6 +66,13 @@ def settings(prof: dict) -> list[dict]:
     put("evaluation.require_description", need, "enforced" if need else "inactive",
         "postings with no description are held for reading, never recommended blind" if need
         else "set true so postings with no description (SmartRecruiters, Workday) aren't recommended blind")
+    stale = ev.get("stale_days")
+    put("evaluation.stale_days", stale, "enforced" if stale else "inactive",
+        "older or undated postings are listed apart from current openings" if stale
+        else "set e.g. 90 so old or undated listings don't count as current openings")
+    put("search.read_posting_details", bool((prof.get("search") or {}).get("read_posting_details")),
+        "enforced" if (prof.get("search") or {}).get("read_posting_details") else "inactive",
+        "reads public detail pages for postings that could matter (capped per run)")
     put("evaluation.fresh_days", ev.get("fresh_days", 2), "enforced", "newer postings rank first within a tier")
     put("evaluation.analysis_model", ev.get("analysis_model", "claude-code"), "enforced",
         "part of the requirement-analysis cache key")

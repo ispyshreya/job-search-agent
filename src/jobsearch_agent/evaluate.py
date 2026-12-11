@@ -534,7 +534,7 @@ def evaluate(job: dict, prof: dict, analysis: dict | None = None) -> dict:
         verdict = "weak"
     return {"title": job.get("title"), "company": job.get("company"), "url": job.get("url"),
             "rule_score": score, "weighted_score": round(weighted, 2), "verdict": verdict, "excluded_because": excluded,
-            "geography": geo_class(job, prof), "secondary_review": secondary, "needs_description": needs_description,
+            "geography": geo_class(job, prof), "open_status": signals.open_status(job, prof), "secondary_review": secondary, "needs_description": needs_description,
             "breakdown": breakdown, "adjustments_and_caps": notes, "unknowns": unknowns,
             "eligibility": qualify, "competitiveness": match, "friction": signals.friction(job),
             "tier": signals.tier(score, verdict, prof, signals.friction(job)["level"]),

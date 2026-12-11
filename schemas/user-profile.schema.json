@@ -233,6 +233,7 @@
         },
         "min_title_match": {"type": "number", "minimum": 0, "maximum": 1, "description": "Postings whose title scores below this are held under the recommend threshold, however well other criteria score."},
         "require_description": {"type": "boolean", "description": "Postings with no description are held under the recommend threshold and listed separately."},
+        "stale_days": {"type": "integer", "minimum": 1, "description": "Postings older than this, or with no date, are listed apart from current openings."},
         "fresh_days": {"type": "integer", "minimum": 1, "default": 2, "description": "Postings newer than this many days rank first within their tier."},
         "analysis_model": {"type": "string", "description": "Model used for requirement analysis; part of the cache key."},
         "hard_filters": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
@@ -268,6 +269,7 @@
       "properties": {
         "queries": {"type": "array", "items": {"type": "string"}},
         "recency_days": {"type": ["integer", "null"], "minimum": 1},
+        "read_posting_details": {"type": "boolean", "default": false, "description": "Read the public detail page of postings that could matter and have no description (SmartRecruiters), within a per-run cap."},
         "sources": {"type": "array", "items": {
           "type": "object", "required": ["type"], "additionalProperties": false,
           "properties": {

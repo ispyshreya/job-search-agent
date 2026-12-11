@@ -295,7 +295,7 @@ def cmd_discover(args):
     reasons: Counter = Counter()
     analyzed = 0
     accepted: list[dict] = []
-    cache_path, cached_info = paths.postings_cache_path(user), {}
+    cache_path, cached_info, details = paths.postings_cache_path(user), {}, None
     if args.cached:
         cache = postings.load(cache_path)
         wanted = {f"{s['type']}:{s.get('id')}" for s in sources} if args.source else set(cache)
@@ -307,6 +307,8 @@ def cmd_discover(args):
         cached_info = {"cached": {"sources": len(entries), "oldest_fetch": min(e["fetched_at"] for e in entries)}}
     else:
         fetched = discover.fetch_all(sources)
+        if prof["search"].get("read_posting_details"):
+            details = _read_details(fetched, prof, days)
         postings.update(cache_path, fetched)
     for src, found, err in fetched:
         if err:
@@ -382,6 +384,8 @@ def cmd_discover(args):
     near = [r for r in shown if r["evaluation"]["geography"]["class"] in ("local", "us_remote")]
     relocation = [r for r in shown if r["evaluation"]["geography"]["class"] in ("fl_relocation", "us_relocation")]
     investigate = [r for r in shown if r["evaluation"]["geography"]["class"] == "ambiguous"]
+    old_listings = [r for r in near if r["evaluation"]["open_status"] != "current"]
+    near = [r for r in near if r["evaluation"]["open_status"] == "current"]
     held = [r for r in near if r["evaluation"]["needs_description"]]
     primary = [r for r in near if not (r["evaluation"]["secondary_review"] or r["evaluation"]["needs_description"])]
     secondary = [r for r in near if r["evaluation"]["secondary_review"]]
@@ -390,10 +394,31 @@ def cmd_discover(args):
           "errors": errors, **run, **cached_info, "open_questions": _open_questions(results), "top": summary,
           "secondary_review": [line(r) for r in secondary[: args.limit]],
           "needs_description": [line(r) for r in held[: args.limit]],
+          "stale_or_unverified": [{**line(r), "open_status": r["evaluation"]["open_status"],
+                                   "posted": r["job"].get("posted_date")} for r in old_listings[: args.limit]],
+          **({"details": details} if details is not None else {}),
           "relocation": [{**line(r), "geography": r["evaluation"]["geography"]["why"]} for r in relocation[: args.limit]],
           "to_investigate": [{**line(r), "geography": r["evaluation"]["geography"]["why"]}
                              for r in investigate[: args.limit]],
           "geography": {"candidates_by_class": dict(classes), "out_of_scope": dict(out_of_scope)}})
+
+
+def _read_details(fetched: list, prof: dict, days) -> dict:
+    """Read posting details only for SmartRecruiters postings that already look worth reading."""
+    from . import discover
+    from .evaluate import evaluate
+    cutoff = (prof["evaluation"].get("tier_cutoffs") or {}).get("C", 5.5)
+    ranked = []
+    for _, found, _ in fetched:
+        for job in found:
+            if (job.get("source") or "").startswith("smartrecruiters:") and not (job.get("description") or "").strip() \
+                    and discover.recent(job, days):
+                ev = evaluate(job, prof)
+                if ev["verdict"] != "excluded" and ev["geography"]["in_scope"] and ev["open_status"] == "current" \
+                        and ev["rule_score"] >= cutoff and not ev["secondary_review"]:
+                    ranked.append((-ev["rule_score"], job))
+    ranked.sort(key=lambda pair: pair[0])
+    return discover.enrich_smartrecruiters([job for _, job in ranked])
 
 
 def cmd_track(args):
