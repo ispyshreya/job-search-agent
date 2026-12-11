@@ -58,6 +58,8 @@ def settings(prof: dict) -> list[dict]:
         put("objectives.employment_types", types, "inactive", "set pipeline.enforce_employment_types: true")
     put("pipeline.enforce_employment_types", bool(pipe.get("enforce_employment_types")), "enforced",
         "switch for objectives.employment_types")
+    put("pipeline.enforce_eligibility", bool(pipe.get("enforce_eligibility")), "enforced",
+        "excludes confirmed misses (clearance, citizenship, license, certification, location); unknowns are questions")
 
     locations = ob.get("locations", [])
     residency = next((l["residency"] for l in locations if l["name"].lower() == "remote" and l.get("residency")), None)
@@ -66,7 +68,7 @@ def settings(prof: dict) -> list[dict]:
             "remote jobs closed to this state are excluded; unclear ones are flagged")
     else:
         put("objectives.locations.residency", None, "inactive", "add residency to the Remote location")
-    scored("locations", "location", "jobs outside these areas score low but are not excluded (Phase 3)")
+    scored("locations", "location", "jobs outside these areas score low; enforce_eligibility excludes onsite jobs in other states")
     scored("target_titles", "title")
     scored("title_synonyms", "title", "also used for search links when search.queries is empty")
     scored("work_arrangements", "arrangement")

@@ -28,6 +28,7 @@ pipeline:
   mode: dry-run                  # dry-run | assisted
   max_daily_applications: 25
   enforce_employment_types: true
+  enforce_eligibility: true      # only confirmed misses are excluded; the rest become questions
 
 objectives:
   summary: Entry-level IT support or security role in South Florida, or remote and open to Florida residents.

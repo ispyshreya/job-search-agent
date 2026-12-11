@@ -4,6 +4,11 @@ All notable changes to this project are documented here. It uses [Semantic Versi
 A change to the profile format bumps `schema_version` and the major version, with a migration note here.
 
 ## Unreleased
+- Eligibility (pass / fail / unknown) with questions; opt-in `pipeline.enforce_eligibility` and optional
+  `background.clearances` / `not_held` keys.
+- `jsa eval` compares scoring with hand-labeled postings.
+- Years over your limit lower the score gradually instead of scoring zero.
+- Fixed: entity-escaped HTML was left in job descriptions.
 - Optional profile keys: title synonyms, contract-to-hire, location region/residency/search_as, tier cutoffs and a
   `pipeline` section. Existing profiles remain valid and need no migration.
 - Remote residency check and employment-type filter (both opt-in).

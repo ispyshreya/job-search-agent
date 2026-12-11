@@ -149,11 +149,34 @@ def cmd_evaluate(args):
     _out(results if len(results) > 1 else results[0])
 
 
+def cmd_eval(args):
+    import yaml
+    from .evalharness import run
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user, require_approved=False)
+    path = Path(args.labels) if args.labels else paths.profile_path(user).parent / "eval" / "labels.yaml"
+    if not path.is_file():
+        raise SystemExit(f"No label file at {path}. See 'Checking the scoring' in docs/configuration.md.")
+    try:
+        _out(run(yaml.safe_load(path.read_text(encoding="utf-8")), prof, path.parent))
+    except (ValueError, OSError, yaml.YAMLError) as e:
+        raise SystemExit(f"{path}: {e}")
+
+
 def _open_questions(results: list[dict]) -> list[dict]:
     """Things only the user can settle about this run's candidates."""
     asks = (("remote eligibility (", "Can {state} residents hold these remote jobs?"),
             ("employment type", "What employment type are these jobs?"))
     out = []
+    unsure: dict[str, list[dict]] = {}
+    for r in results:
+        for q in r["evaluation"]["eligibility"]["questions"]:
+            if q.startswith("Can you hold this remote job?"):
+                continue  # already asked below as remote eligibility
+            unsure.setdefault(q.split(" The posting says:")[0].split("; will they")[0], []).append(r["job"])
+    for question, found in unsure.items():
+        out.append({"question": question, "count": len(found),
+                    "examples": [f"{j['company']}: {j['title']} ({j.get('url', '')})" for j in found[:5]]})
     for prefix, question in asks:
         hits = [(r["job"], u) for r in results for u in r["evaluation"]["unknowns"] if u.startswith(prefix)]
         if hits:
@@ -562,6 +585,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sections", action="store_true")
     s.set_defaults(fn=cmd_extract)
 
+    s = add("eval", help="compare scoring with postings you labeled by hand")
+    s.add_argument("--labels", help="label file (default: eval/labels.yaml in your data folder)")
+    s.set_defaults(fn=cmd_eval)
     s = add("evaluate", help="score job(s) against the profile")
     s.add_argument("--job-file", required=True, help="JSON file (object or list), or - for stdin")
     s.set_defaults(fn=cmd_evaluate)

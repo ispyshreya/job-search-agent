@@ -66,6 +66,8 @@ All of these are optional. A profile without them behaves as before.
 | `objectives.locations[].residency` | On the `Remote` entry: your state. Remote jobs closed to it are excluded; unclear ones are listed under `unknowns`. |
 | `objectives.locations[].search_as` | Place text used in search links. |
 | `objectives.employment_types` | `full_time`, `part_time`, `contract`, `contract_to_hire`, `temporary`, `internship`, `freelance`. |
+| `pipeline.enforce_eligibility` | `true` excludes postings the profile confirms you can't hold. Anything unrecorded becomes a question, never an exclusion. |
+| `background.clearances`, `background.not_held` | Clearances you hold; requirements you confirm you don't have (`security clearance`, `driver's license`, a certification name). |
 | `pipeline.enforce_employment_types` | `true` excludes postings that state another type. Unstated types are flagged, not excluded. |
 | `evaluation.tier_cutoffs` | `{S, A, B, C}` minimum scores. Reserved until tiering exists. |
 | `search.use_company_registry` | `true` records employers in `companies.json`, and `jsa discover` also reads boards learned from job alerts. Set `enabled: false` on an entry there to stop reading it. |
@@ -95,3 +97,17 @@ answer, and the number of LLM calls (always 0 for the Python engine).
 
 ## Secrets
 Profiles never hold secrets. See [integrations.md](integrations.md).
+
+## Checking the scoring
+
+Label 20-30 real postings yourself, then compare. Create `eval/labels.yaml` next to your profile in the data
+folder (it is personal data, so it never goes in the repository):
+
+```yaml
+- label: apply            # apply | maybe | skip
+  eligibility: pass       # optional: pass | fail | unknown
+  job: {title: Help Desk Technician, company: Example Co, location: "Miami, FL"}
+  description_file: example-co.txt   # the posting text, saved next to this file
+```
+
+Run `python jsa.py eval`. It reads local files only and lists each disagreement with the reasons.

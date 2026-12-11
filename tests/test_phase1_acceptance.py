@@ -48,7 +48,8 @@ def test_starter_profile_matches_the_spec(me):
     assert P.validate(prof) == [] and prof["profile_status"] == "draft"
     assert prof["user"] == {"id": "me", "name": "Test Person", "location": {"region": "FL", "country": "US"}}
     assert "contact" not in prof["user"] and prof["background"]["facts"] == []
-    assert prof["pipeline"] == {"mode": "dry-run", "max_daily_applications": 25, "enforce_employment_types": True}
+    assert prof["pipeline"] == {"mode": "dry-run", "max_daily_applications": 25, "enforce_employment_types": True,
+                                "enforce_eligibility": True}
     ob = prof["objectives"]
     assert ob["employment_types"] == ["full_time", "contract", "contract_to_hire"]
     assert [l["name"] for l in ob["locations"]] == ["Broward", "Palm Beach", "Miami-Dade", "Remote"]

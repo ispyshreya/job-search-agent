@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import employment, geo
+from . import eligibility, employment, geo
 
 STOP = {"and", "or", "of", "the", "a", "an", "for", "to", "in", "at", "with", "&", "-", "/", "i", "ii", "iii"}
 LEVEL_WORDS = [
@@ -231,7 +231,8 @@ def c_seniority(job, prof):
         elif yrs <= mx + stretch:
             scores.append(0.5); notes.append(f"asks {yrs:g} yrs (stretch)")
         else:
-            scores.append(0.0); notes.append(f"asks {yrs:g} yrs (too senior)")
+            scores.append(round(max(0.1, 0.4 - 0.1 * (yrs - mx - stretch)), 2))  # a penalty, never zero
+            notes.append(f"asks {yrs:g} yrs (too senior)")
     if yrs is not None and mn is not None and yrs < mn:
         scores.append(0.3); notes.append(f"asks only {yrs:g} yrs (likely too junior)")
     lvl = _detect_level(job.get("title"))
@@ -354,6 +355,11 @@ def evaluate(job: dict, prof: dict) -> dict:
         if rule_matches(rule, job):
             excluded.append(_rule_text(rule))
 
+    qualify = eligibility.check(job, prof)
+    if (prof.get("pipeline") or {}).get("enforce_eligibility"):
+        excluded += [f"not eligible: {f}" for f in qualify["failures"]
+                     if not (f.startswith("remote role") and any(x.startswith("remote role") for x in excluded))]
+
     breakdown, unknowns, total_w, acc = [], [], 0.0, 0.0
     for crit in ev["criteria"]:
         fn = BUILTINS.get(crit["id"])
@@ -415,4 +421,4 @@ def evaluate(job: dict, prof: dict) -> dict:
     return {"title": job.get("title"), "company": job.get("company"), "url": job.get("url"),
             "rule_score": score, "weighted_score": round(weighted, 2), "verdict": verdict, "excluded_because": excluded,
             "breakdown": breakdown, "adjustments_and_caps": notes, "unknowns": unknowns,
-            "verified": bool(job.get("verified"))}
+            "eligibility": qualify, "verified": bool(job.get("verified"))}

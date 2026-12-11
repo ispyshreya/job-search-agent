@@ -106,6 +106,8 @@
             }
           }
         },
+        "clearances": {"type": "array", "items": {"type": "string"}, "description": "Security clearances held, e.g. 'Secret'."},
+        "not_held": {"type": "array", "items": {"type": "string"}, "description": "Requirements you confirm you do not have, e.g. 'security clearance', 'driver's license', 'CCNA'."},
         "do_not_claim": {"type": "array", "items": {"type": "string", "minLength": 3}, "description": "Phrases that must never appear in anything written about the user. draft-check enforces them."},
         "documents": {"type": "array", "items": {
           "type": "object", "required": ["type", "path"], "additionalProperties": false,
@@ -388,6 +390,7 @@
       "properties": {
         "mode": {"enum": ["dry-run", "assisted", "automatic"], "default": "dry-run", "description": "automatic is rejected until docs/safety.md allows it."},
         "max_daily_applications": {"type": "integer", "minimum": 0, "default": 25},
+        "enforce_eligibility": {"type": "boolean", "default": false, "description": "Exclude postings the profile confirms you are not eligible for."},
         "enforce_employment_types": {"type": "boolean", "default": false, "description": "Exclude postings whose stated employment type isn't in objectives.employment_types."}
       }
     },
