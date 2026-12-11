@@ -327,7 +327,7 @@ def cmd_discover(args):
                 excluded += 1
                 reasons.update({r.split(":")[0] for r in ev["excluded_because"]})
                 continue
-            if ev["rule_score"] < args.min_score and not args.all:
+            if ev["rule_score"] < args.min_score and not args.all and not (ev["secondary_review"] or ev["needs_description"]):
                 low += 1
                 continue
             dup, similar = match(tracker.rows, job)
@@ -348,7 +348,8 @@ def cmd_discover(args):
     if args.add:
         threshold = prof["evaluation"].get("recommend_threshold", 6)
         for r in results:
-            if r["evaluation"]["verdict"] in ("strong", "recommend") and r["evaluation"]["rule_score"] >= threshold:
+            if (r["evaluation"]["verdict"] in ("strong", "recommend") and r["evaluation"]["rule_score"] >= threshold
+                    and r["evaluation"]["geography"]["class"] in ("local", "us_remote")):
                 _, created = tracker.add(r["job"], r["evaluation"])
                 added += created
         if added:
@@ -357,21 +358,42 @@ def cmd_discover(args):
         registry.save()
     run = {"possible_duplicates": flagged, "registry_boards_added": from_registry, "mode": (prof.get("pipeline") or {}).get("mode", config.DEFAULT_MODE),
            "stages": {"seen": seen, "outside_recency_window": old, "excluded": excluded, "below_min_score": low,
-                      "duplicates": dupes, "candidates": len(results), "added": added},
+                      "duplicates": dupes, "candidates": len(results), "added": added,
+                      "secondary_review": sum(r["evaluation"]["secondary_review"] for r in results),
+                      "needs_description": sum(r["evaluation"]["needs_description"] for r in results)},
            "exclusion_reasons": dict(reasons), "cached_analyses_used": analyzed,
            "validation_failures": P.validate(prof), "llm_calls": 0}
     log_history(paths.history_path(user), {"event": "discover", "sources": len(sources), "postings_seen": seen,
                                            "candidates": len(results), "duplicates_skipped": dupes, "added": added,
                                            "errors": errors, **run})
-    summary = [{"tier": r["evaluation"]["tier"]["tier"], "action": r["evaluation"]["tier"]["action"],
+    def line(r):
+        return {"tier": r["evaluation"]["tier"]["tier"], "action": r["evaluation"]["tier"]["action"],
                 "fresh": r["evaluation"]["fresh"], "eligibility": r["evaluation"]["eligibility"]["status"],
                 "competitiveness": r["evaluation"]["competitiveness"]["level"],
                 "friction": r["evaluation"]["friction"]["level"], "credibility": r["evaluation"]["credibility"],
                 "rule_score": r["evaluation"]["rule_score"], "verdict": r["evaluation"]["verdict"],
                 "company": r["job"]["company"], "title": r["job"]["title"], "location": r["job"].get("location"),
-                "url": r["job"].get("url"), "unknowns": r["evaluation"]["unknowns"]} for r in results[: args.limit]]
+                "url": r["job"].get("url"), "unknowns": r["evaluation"]["unknowns"]}
+
+    classes = Counter(r["evaluation"]["geography"]["class"] for r in results)
+    out_of_scope = Counter(r["evaluation"]["geography"]["class"] for r in results
+                           if not r["evaluation"]["geography"]["in_scope"])
+    shown = [r for r in results if r["evaluation"]["geography"]["in_scope"]]
+    near = [r for r in shown if r["evaluation"]["geography"]["class"] in ("local", "us_remote")]
+    relocation = [r for r in shown if r["evaluation"]["geography"]["class"] in ("fl_relocation", "us_relocation")]
+    investigate = [r for r in shown if r["evaluation"]["geography"]["class"] == "ambiguous"]
+    held = [r for r in near if r["evaluation"]["needs_description"]]
+    primary = [r for r in near if not (r["evaluation"]["secondary_review"] or r["evaluation"]["needs_description"])]
+    secondary = [r for r in near if r["evaluation"]["secondary_review"]]
+    summary = [line(r) for r in primary[: args.limit]]
     _out({"postings_seen": seen, "candidates": len(results), "duplicates_skipped": dupes, "added_to_tracker": added,
-          "errors": errors, **run, **cached_info, "open_questions": _open_questions(results), "top": summary})
+          "errors": errors, **run, **cached_info, "open_questions": _open_questions(results), "top": summary,
+          "secondary_review": [line(r) for r in secondary[: args.limit]],
+          "needs_description": [line(r) for r in held[: args.limit]],
+          "relocation": [{**line(r), "geography": r["evaluation"]["geography"]["why"]} for r in relocation[: args.limit]],
+          "to_investigate": [{**line(r), "geography": r["evaluation"]["geography"]["why"]}
+                             for r in investigate[: args.limit]],
+          "geography": {"candidates_by_class": dict(classes), "out_of_scope": dict(out_of_scope)}})
 
 
 def cmd_track(args):
@@ -411,6 +433,9 @@ def cmd_track(args):
         except (KeyError, ValueError) as e:
             raise SystemExit(str(e))
         t.save()
+        if fields.get("decision_reason"):  # evidence only: counted later, never applied to the profile
+            log_history(paths.history_path(user), {"event": "decision", "reason": fields["decision_reason"],
+                                                   "status": row.get("status")})
         _out(row)
     elif args.action == "list":
         rows = [r for r in t.rows if not args.status or r.get("status") in args.status]

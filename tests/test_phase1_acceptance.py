@@ -129,7 +129,7 @@ def test_discover_obeys_sources_and_recency_and_reports_the_run(me, capsys, monk
     run_cli("--user", "me", "discover")
     out = json.loads(capsys.readouterr().out)
     assert out["stages"] == {"seen": 4, "outside_recency_window": 1, "excluded": 1, "below_min_score": 0,
-                             "duplicates": 0, "candidates": 2, "added": 0}
+                             "duplicates": 0, "candidates": 2, "added": 0, "secondary_review": 0, "needs_description": 0}
     assert out["exclusion_reasons"] == {"title contains excluded word(s)": 1}
     assert out["llm_calls"] == 0 and out["validation_failures"] == [] and out["mode"] == "dry-run"
     question = next(q for q in out["open_questions"] if q["question"].startswith("Can FL residents"))

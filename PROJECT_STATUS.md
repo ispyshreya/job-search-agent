@@ -54,7 +54,7 @@ Found along the way and fixed: remote roles based in another country now fail fo
 lists each cache key once; entity-escaped HTML; a location list including Florida; framework knowledge read as a
 certification requirement; control characters in source (guard test added).
 
-Tests: 815 passed, 3 skipped.
+Tests: 850 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
 
 Phase 3 was built while Phase 2 still waits for the real alert import, which it doesn't depend on.
 
@@ -66,12 +66,19 @@ Phase 3 was built while Phase 2 still waits for the real alert import, which it 
 | Real LLM analysis round trip | **Run on 3 postings** (Claude as the model); the cache was used on the second pass with no new model answer; **awaiting the user's review** |
 | Holdout check after scoring changes | Holdout drawn and frozen (25, shares none with the main 25; 10 are fallback fills); **not labeled** |
 
-Shortlist finding (cached postings, your profile): only 7 postings have a title match of 0.8 or better, and 4 fail
-on location; the two best local ones (Stefanini, Florida) have no description (SmartRecruiters). Before the
-fixes 14 of 19 recommendable postings had a title match of 0; the requirements criterion alone raised that to 19
-of 24 because generic requirements such as communication match transferable experience. With
-`evaluation.min_title_match: 0.5` (off in the local profile) 3 remain, none unrelated. The shortlist is limited by
-discovery coverage, not only scoring.
+Shortlist finding (cached postings, 2026-12-11): with `min_title_match: 0.5` and `require_description: true`, 7
+postings reach the shortlist and 4 have a description; 1 to 3 are usable and none is in Florida. The 3 Florida ones
+(Stefanini) have no description and are dated 2015 to 2017, so they are very probably not open. Lower-title
+postings are kept for `secondary_review`, not dropped. The limit is discovery coverage: every board read is a
+software or security vendor, and the nine Workday boards (education, healthcare, corporate IT) were never read.
+Full audit and proposals: local `reports/discovery-audit-2026-12-11.md` (counts only here).
+
+**Scope and geography (2026-12-11, smallest changes only):** `geography` class on each evaluation (local, US remote,
+Florida relocation, out-of-state relocation, international, ambiguous); `discover` lists relocation and
+to-investigate postings apart from the local shortlist; international is off unless `relocation.international`;
+language requirements checked against `background.languages` (unrecorded means a question); `decision_reason`
+on tracker rows; `eval report` splits rule-screened postings from realistic ones. Labels and both sample sets
+are untouched and the engine has not been tuned against them.
 
 ## Candidate questions
 Already answered and recorded in the local profile (don't ask again): work authorization, salary settings,
@@ -81,13 +88,13 @@ Open: driver's license; security clearance (held or not); one skill still unconf
 listed under `gaps` in the profile.
 
 ## Waiting on the user
-- Label the sample: `jsa eval label`; later the holdout: `jsa eval label --set holdout`.
-- Decide whether to set `evaluation.min_title_match: 0.5` in your profile.
-- Decide whether professional facts not linked to your position (facts whose text begins "Professional:") should
-  be linked, since unlinked facts are scored as non-professional.
-- Check the rejections: `jsa eval failures`. Enforcement stays off until then.
-- Approve the local profile (it is a draft, so live `discover` won't run; `--cached` does).
-- Gmail setup for Phase 2.
+- Answer the short interview (commute, relocation conditions, shifts, languages, technical sales, flexibility,
+  contract terms, pay versus development, what your "apply" label meant).
+- Approve the local profile so live `discover` and board verification can run (it is a draft).
+- Approve or decline: SmartRecruiters detail reads and paging; a Workday detail-read `safety.md` amendment;
+  NEOGOV as a new source type.
+- Labels: continue `jsa eval label`; the holdout stays frozen. Decide what "apply" means before any tuning.
+- Gmail setup for Phase 2. Open profile gaps: driver's license, clearance held, details of one current contract role.
 
 ## Next step
 User labels the sample and checks the rejections; run `jsa eval` and tune from the disagreements. Separately,

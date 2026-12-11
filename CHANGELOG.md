@@ -4,6 +4,15 @@ All notable changes to this project are documented here. It uses [Semantic Versi
 A change to the profile format bumps `schema_version` and the major version, with a migration note here.
 
 ## Unreleased
+- Geography classes (local, US remote, Florida relocation, out-of-state relocation, international, ambiguous) on
+  every evaluation; `discover` lists relocation and to-investigate postings apart from the local shortlist and
+  counts out-of-scope ones. International is off unless `objectives.relocation` has `willing` and `international`.
+- `background.languages`: foreign-language requirements are compared with what you record; an unrecorded
+  language is a question. Checked only when the key is present.
+- `evaluation.require_description` holds postings without a description (listed as `needs_description`); title
+  floor misses are kept as `secondary_review` instead of being dropped.
+- Tracker: `decision_reason` records why a posting was turned down (evidence only). `jsa eval report` splits
+  rule-screened postings from realistic ones (`by_scope`).
 - Title scoring respects job level and ignores generic titles; optional `evaluation.min_title_match`.
 - Requirement checks flag over-reaching evidence for review; unread requirement lines lower confidence; the
   analysis cache keeps raw model answers and re-checks them on read.

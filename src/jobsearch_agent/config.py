@@ -62,6 +62,10 @@ def settings(prof: dict) -> list[dict]:
     floor = ev.get("min_title_match")
     put("evaluation.min_title_match", floor, "enforced" if floor is not None else "inactive",
         "titles scoring below this are never recommended" if floor is not None else "set e.g. 0.5 to stop unrelated titles being recommended")
+    need = bool(ev.get("require_description"))
+    put("evaluation.require_description", need, "enforced" if need else "inactive",
+        "postings with no description are held for reading, never recommended blind" if need
+        else "set true so postings with no description (SmartRecruiters, Workday) aren't recommended blind")
     put("evaluation.fresh_days", ev.get("fresh_days", 2), "enforced", "newer postings rank first within a tier")
     put("evaluation.analysis_model", ev.get("analysis_model", "claude-code"), "enforced",
         "part of the requirement-analysis cache key")

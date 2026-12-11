@@ -41,7 +41,7 @@ def run(entries: list, prof: dict, folder: Path | None = None, buckets: dict | N
     if not isinstance(entries, list) or not entries:
         raise ValueError("the label file must be a list with at least one entry")
     agreed = unsure = eligible_agreed = eligible_labeled = 0
-    disagreements, rows, false_exclusions = [], [], []
+    disagreements, rows, false_exclusions, realistic = [], [], [], []
     for n, entry in enumerate(entries, 1):
         entry = entry if isinstance(entry, dict) else {}
         if entry.get("label") not in LABELS:
@@ -60,6 +60,9 @@ def run(entries: list, prof: dict, folder: Path | None = None, buckets: dict | N
         category = entry.get("bucket") or (buckets or {}).get(entry.get("id")) or "unassigned"
         if entry["label"] != "unsure":
             rows.append((category, entry["label"], got))
+            # screened = the rules would have dropped it (excluded, outside the profile's scope, ineligible)
+            realistic.append(result["verdict"] != "excluded" and result["geography"]["in_scope"]
+                             and result["eligibility"]["status"] != "fail")
             if result["verdict"] == "excluded" and entry["label"] in ("apply", "maybe"):
                 false_exclusions.append({**who, "you": entry["label"], "reasons": _reasons(result)})
         if entry["label"] == "unsure":
@@ -80,13 +83,22 @@ def run(entries: list, prof: dict, folder: Path | None = None, buckets: dict | N
                                       or ["no requirement was detected in the posting"]})
     said_apply = [r for r in rows if r[1] == "apply"]
     engine_apply = [r for r in rows if r[2] == "apply"]
-    metrics = {
-        "apply_recall": _ratio(sum(r[2] == "apply" for r in said_apply), len(said_apply)),
-        "recommendation_precision": _ratio(sum(r[1] == "apply" for r in engine_apply), len(engine_apply)),
-        "you_apply_engine_skip": sum(r[2] == "skip" for r in said_apply),
-        "you_skip_engine_apply": sum(r[1] == "skip" for r in engine_apply),
-        "false_exclusions": len(false_exclusions),
-    }
+    def measure(subset):
+        said = [r for r in subset if r[1] == "apply"]
+        engine = [r for r in subset if r[2] == "apply"]
+        return {"apply_recall": _ratio(sum(r[2] == "apply" for r in said), len(said)),
+                "recommendation_precision": _ratio(sum(r[1] == "apply" for r in engine), len(engine)),
+                "you_apply_engine_skip": sum(r[2] == "skip" for r in said),
+                "you_skip_engine_apply": sum(r[1] == "skip" for r in engine)}
+
+    metrics = {**measure(rows), "false_exclusions": len(false_exclusions)}
+    screened = [r for r, ok in zip(rows, realistic) if not ok]
+    kept = [r for r, ok in zip(rows, realistic) if ok]
+    by_scope = {
+        "screened_out_by_rules": {"labeled": len(screened), "agreed": sum(r[1] == r[2] for r in screened),
+                                  "note": "tests exclusion behaviour; says nothing about recommendation quality"},
+        "realistic_opportunities": {"labeled": len(kept), "agreed": sum(r[1] == r[2] for r in kept),
+                                    "metrics": measure(kept)}}
     per_category = {}
     for name in sorted({r[0] for r in rows} | set(CATEGORIES)):
         mine = [r for r in rows if r[0] == name]
@@ -94,7 +106,7 @@ def run(entries: list, prof: dict, folder: Path | None = None, buckets: dict | N
                               "you": {k: sum(r[1] == k for r in mine) for k in ("apply", "maybe", "skip")},
                               "engine": {k: sum(r[2] == k for r in mine) for k in ("apply", "maybe", "skip")}}
     return {"labeled": len(entries), "label_agreement": f"{agreed}/{len(entries) - unsure}",
-            "unsure": unsure, "metrics": metrics, "per_category": per_category,
+            "unsure": unsure, "metrics": metrics, "by_scope": by_scope, "per_category": per_category,
             "false_exclusion_list": false_exclusions,
             "eligibility_agreement": f"{eligible_agreed}/{eligible_labeled}", "disagreements": disagreements,
             "llm_calls": 0}

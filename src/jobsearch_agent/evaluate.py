@@ -201,6 +201,48 @@ def _location_hit(job, loc):
     return any(n.lower() in jl for n in names if n)
 
 
+def geo_class(job, prof) -> dict:
+    """Where the posting sits relative to the candidate, separate from how well it fits.
+
+    local | us_remote | fl_relocation | us_relocation | international | ambiguous, plus `in_scope`:
+    whether the profile allows considering it. Out-of-state is in scope only when relocating is allowed, and
+    other countries only when `relocation.international` is also set.
+    """
+    ob = prof["objectives"]
+    reloc = ob.get("relocation") or {}
+    locs = ob.get("locations") or []
+    where = job.get("location") or ""
+    homes = {geo.state_code(l.get("region")) for l in locs} - {None}
+    clean = geo._clean(where)
+    states = geo.states_in(clean)
+    us = bool(geo._US.search(clean))
+
+    def out(cls, why):
+        scope = {"local": True, "us_remote": True, "ambiguous": True, "fl_relocation": True,
+                 "us_relocation": bool(reloc.get("willing")),
+                 "international": bool(reloc.get("willing") and reloc.get("international"))}[cls]
+        return {"class": cls, "in_scope": scope, "why": why}
+
+    if geo._foreign(clean) and not us and not states:
+        return out("international", f"outside the United States ({where})")
+    if _is_remote(job):
+        check = remote_check(job, prof)
+        if check is None:
+            return out("us_remote", "remote")
+        if check[1] == "eligible":
+            return out("us_remote", f"remote, open to {check[0]} residents")
+        if check[1] == "ineligible":
+            return out("us_relocation", f"remote but residency elsewhere: {check[2]}")
+        return out("ambiguous", f"remote; residency rule unclear: {check[2]}")
+    if any(_location_hit(job, l) for l in locs if l["name"].lower() != "remote"):
+        return out("local", f"in {where}")
+    if states and homes & set(states):
+        return out("fl_relocation", f"in-state but outside your commuting areas ({where})")
+    if states:
+        return out("us_relocation", f"out of state ({where})")
+    return out("ambiguous", "location not stated" if not where else f"can't place '{where}'")
+
+
 def c_location(job, prof):
     locs = prof["objectives"].get("locations", [])
     if not locs:
@@ -221,6 +263,8 @@ def c_location(job, prof):
         return best[0], f"in {best[1]} ({'primary' if best[0] == 1 else 'secondary' if best[0] == .75 else 'acceptable'} area)"
     reloc = prof["objectives"].get("relocation", {})
     if reloc.get("willing"):
+        if geo_class(job, prof)["class"] == "international" and not reloc.get("international"):
+            return 0.0, f"outside the United States ({job.get('location')})"
         return 0.25, f"outside target areas ({job.get('location')}); would need relocation"
     return 0.0, f"outside target areas ({job.get('location')})"
 
@@ -457,11 +501,21 @@ def evaluate(job: dict, prof: dict, analysis: dict | None = None) -> dict:
             raw += adj["points"]
             notes.append(f"{adj['points']:+g}: {_rule_text(adj)}")
     floor = ev.get("min_title_match")
+    secondary = False
+    qualifying = not excluded and raw >= ev.get("recommend_threshold", 6)
     if floor is not None and c_title(job, prof)[0] < floor:
         limit = round(ev.get("recommend_threshold", 6) - 0.1, 1)
         if raw > limit:
+            secondary = qualifying  # kept for a second look
             raw = limit
             notes.append(f"capped at {limit:g}: title doesn't resemble your targets closely enough (minimum {floor:g})")
+    needs_description = False
+    if ev.get("require_description") and not (job.get("description") or "").strip():
+        limit = round(ev.get("recommend_threshold", 6) - 0.1, 1)
+        if raw > limit:
+            needs_description = qualifying and not secondary
+            raw = limit
+            notes.append(f"capped at {limit:g}: no description to read; open the posting before deciding")
     for cap in ev.get("caps", []):
         if rule_matches(cap, job) and raw > cap["max_score"]:
             raw = cap["max_score"]
@@ -480,6 +534,7 @@ def evaluate(job: dict, prof: dict, analysis: dict | None = None) -> dict:
         verdict = "weak"
     return {"title": job.get("title"), "company": job.get("company"), "url": job.get("url"),
             "rule_score": score, "weighted_score": round(weighted, 2), "verdict": verdict, "excluded_because": excluded,
+            "geography": geo_class(job, prof), "secondary_review": secondary, "needs_description": needs_description,
             "breakdown": breakdown, "adjustments_and_caps": notes, "unknowns": unknowns,
             "eligibility": qualify, "competitiveness": match, "friction": signals.friction(job),
             "tier": signals.tier(score, verdict, prof, signals.friction(job)["level"]),

@@ -111,11 +111,31 @@ Then `python jsa.py eval` reports apply recall, recommendation precision, apply-
 exclusions and per-category results with raw counts, and lists each disagreement with its reasons, and `python jsa.py eval failures` shows a
 spread of eligibility rejections with the text behind each (postings you haven't labeled yet are left out).
 
+## Where a posting sits (geography)
+Every evaluation carries `geography`: `local`, `us_remote`, `fl_relocation` (in Florida, outside your commuting
+areas), `us_relocation` (out of state, or remote but closed to your state), `international` or `ambiguous`
+(needs investigation), plus `in_scope`. Reuses `objectives.locations` and `objectives.relocation`:
+- `relocation.willing: true` brings out-of-state postings into scope; `conditions` records your terms.
+- `relocation.international: true` (with `willing`) is the only way other countries come into scope.
+- `discover` shows `top` (local and remote), `relocation`, `to_investigate`, `secondary_review` and
+  `needs_description` as separate lists and reports `geography.out_of_scope` counts. Nothing is deleted; hard
+  eligibility enforcement is still the separate `pipeline.enforce_eligibility`.
+- `background.languages: [{language, proficiency: native|professional|conversational|basic|none}]` turns on
+  language checks ("Spanish-speaking", "fluent in Japanese"). A language you haven't recorded becomes a question.
+- `track update --set status=skipped --set decision_reason=<reason>` records why (`location`, `commute`,
+  `relocation`, `too_senior`, `unrelated`, `pay`, `hours_or_shift`, `language`, ...). It is evidence only and
+  never edits your preferences.
+
 ## Requirement matching
 
 Add `{id: requirements, weight: 2}` to `evaluation.criteria` to let stated requirements affect the score.
 `evaluation.fresh_days` (default 2) orders newer postings first within a tier. `jsa analyze pending` and
 `jsa analyze save` cache the skill's reading of requirements; see `workflows/evaluation.md`.
 
+`evaluation.require_description: true` holds postings that have no description (SmartRecruiters and Workday
+listings carry none) under the recommend threshold and lists them under `needs_description`, so a title and
+location alone never earn a recommendation. Off unless set.
+
 `evaluation.min_title_match` (for example 0.5) keeps postings whose title doesn't resemble your targets under the
-recommend threshold, however well they score on location or arrangement.
+recommend threshold, however well they score on location or arrangement. They are kept: `discover` lists the ones
+that would otherwise have qualified under `secondary_review`.

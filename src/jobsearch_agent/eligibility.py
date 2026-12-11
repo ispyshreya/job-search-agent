@@ -143,7 +143,7 @@ def _certifications(r: _Result, bg: dict, kept: str, evidence: str, listed: bool
 
 
 def _location(r: _Result, job: dict, prof: dict):
-    from .evaluate import _is_remote, _location_hit, remote_check
+    from .evaluate import _is_remote, _location_hit, geo_class, remote_check
     ob = prof["objectives"]
     locations = ob.get("locations") or []
     if not locations or any(_location_hit(job, l) for l in locations):
@@ -156,7 +156,10 @@ def _location(r: _Result, job: dict, prof: dict):
         else:
             r.add(r.questions, f"Can you hold this remote job? {check[2] if check else where}")
         return
-    if (ob.get("relocation") or {}).get("willing"):
+    reloc = ob.get("relocation") or {}
+    if reloc.get("willing"):
+        if not reloc.get("international") and geo_class(job, prof)["class"] == "international":
+            r.add(r.failures, f"location is outside the United States: {where}")
         return
     homes = {geo.state_code(l.get("region")) for l in locations} - {None}
     states = set(geo.states_in(where))
@@ -165,6 +168,31 @@ def _location(r: _Result, job: dict, prof: dict):
         r.add(r.failures, f"location is outside your areas: {where}")
     else:
         r.add(r.questions, f"Is '{where or 'an unstated location'}' within your areas?")
+
+
+LANGUAGES = ("Spanish|French|German|Portuguese|Japanese|Chinese|Mandarin|Cantonese|Korean|Italian|Russian|Arabic|"
+             "Hindi|Dutch|Polish|Vietnamese|Haitian Creole|Creole|Tagalog|Turkish|Hebrew|Swedish|Hungarian")
+_LANGUAGE = re.compile(
+    rf"\b({LANGUAGES})[\s-]+speaking\b|\bbilingual\b[^.\n]{{0,25}}?\b({LANGUAGES})\b|\b({LANGUAGES})\b[^.\n]{{0,12}}"
+    rf"\bbilingual\b|\b(?:fluen\w*|proficien\w*|native)\b[^.\n]{{0,25}}?\b({LANGUAGES})\b", re.I)
+_MEETS = {"native": 3, "professional": 3, "conversational": 2, "basic": 1, "none": 0}
+
+
+def _languages(r: _Result, bg: dict, kept: str, evidence: str):
+    """Foreign-language requirements against the languages the user recorded; never an invented ability."""
+    known = {str(e.get("language", "")).lower(): e.get("proficiency", "none") for e in bg.get("languages") or []}
+    for m in _LANGUAGE.finditer(kept):
+        language = next(g for g in m.groups() if g).title()
+        level = known.get(language.lower())
+        if level is None:
+            r.add(r.questions, f"Do you speak {language} well enough for work? It isn't recorded. "
+                               f"The posting says: '{evidence}'")
+        elif _MEETS.get(level, 0) >= 3:
+            continue
+        elif _MEETS.get(level, 0) == 2:
+            r.add(r.questions, f"You recorded {language} as {level}: is that enough? The posting says: '{evidence}'")
+        else:
+            r.add(r.failures, f"needs {language}, which you recorded as {level}: '{evidence}'")
 
 
 def check(job: dict, prof: dict) -> dict:
@@ -185,6 +213,8 @@ def check(job: dict, prof: dict) -> dict:
             _clearance(r, bg, status, kept, evidence, listed)
             _drivers_license(r, bg, kept, evidence, listed)
             _certifications(r, bg, kept, evidence, listed)
+            if "languages" in bg:
+                _languages(r, bg, kept, evidence)
             if (_CITIZEN.search(kept) and (listed or re.search(r"\b(?:must|require\w*|only|mandatory)\b", kept, re.I))
                     and not re.search(r"work authorization|authorized to work", kept, re.I)):
                 r.citizenship(status, bool(re.search(r"permanent resident|green[\s-]card", evidence, re.I)), evidence)

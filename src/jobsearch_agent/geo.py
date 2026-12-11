@@ -23,7 +23,10 @@ _US = re.compile(r"(?<![A-Za-z])(?:US|USA)(?![A-Za-z])|(?i:united states|anywher
 _FOREIGN = re.compile(
     r"(?<![A-Za-z])UK(?![A-Za-z])|(?i:\b(?:canada|united kingdom|india|mexico|brazil|philippines|germany|france|"
     r"spain|poland|ireland|australia|new zealand|europe|emea|apac|latam|latin america|colombia|argentina|"
-    r"netherlands|portugal|romania|singapore|japan|israel|costa rica|pakistan|south africa)\b)")
+    r"netherlands|portugal|romania|singapore|japan|israel|costa rica|pakistan|south africa|china|korea|italy|"
+    r"sweden|denmark|norway|finland|belgium|switzerland|austria|czech\w*|hungary|ukraine|turkey|united arab "
+    r"emirates|uae|egypt|nigeria|kenya|vietnam|thailand|indonesia|malaysia|taiwan|hong kong|chile|peru|"
+    r"dominican republic|bulgaria|serbia|greece|lithuania|latvia|estonia|bangladesh|sri lanka|ghana)\b)")
 
 _EXCLUDE = re.compile(
     r"\b(?:(?:not|unable|cannot|can't|can not)\s+(?:currently\s+)?(?:able\s+to\s+|eligible\s+(?:to\s+|for\s+)?|be\s+)?"
