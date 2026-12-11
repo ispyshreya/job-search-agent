@@ -1,6 +1,6 @@
 """Compare the engine with postings the user labeled by hand. Offline and read-only.
 
-A label file is a YAML list. Each entry: `label` (apply | maybe | skip), optionally `eligibility`
+A label file is a YAML list. Each entry: `label` (apply | maybe | skip | unsure), optionally `eligibility`
 (pass | fail | unknown), and `job` (title, company, location, description). `description_file` names a text
 file next to the label file instead. Label files are personal data: keep them out of the repository.
 """
@@ -11,7 +11,7 @@ from pathlib import Path
 from . import jobs
 from .evaluate import evaluate
 
-LABELS = ("apply", "maybe", "skip")
+LABELS = ("apply", "maybe", "skip", "unsure")
 ELIGIBILITY = ("pass", "fail", "unknown")
 
 
@@ -35,7 +35,7 @@ def _reasons(result: dict) -> list[str]:
 def run(entries: list, prof: dict, folder: Path | None = None) -> dict:
     if not isinstance(entries, list) or not entries:
         raise ValueError("the label file must be a list with at least one entry")
-    agreed = eligible_agreed = eligible_labeled = 0
+    agreed = unsure = eligible_agreed = eligible_labeled = 0
     disagreements = []
     for n, entry in enumerate(entries, 1):
         entry = entry if isinstance(entry, dict) else {}
@@ -52,7 +52,9 @@ def run(entries: list, prof: dict, folder: Path | None = None) -> dict:
         result = evaluate(jobs.normalize(raw), prof)
         who = {"entry": n, "company": raw.get("company"), "title": raw["title"]}
         got = predict(result, prof)
-        if got == entry["label"]:
+        if entry["label"] == "unsure":
+            unsure += 1
+        elif got == entry["label"]:
             agreed += 1
         else:
             disagreements.append({**who, "about": "label", "you": entry["label"], "engine": got,
@@ -66,6 +68,7 @@ def run(entries: list, prof: dict, folder: Path | None = None) -> dict:
                 disagreements.append({**who, "about": "eligibility", "you": expected, "engine": found["status"],
                                       "reasons": found["failures"] + found["questions"] + found["notes"]
                                       or ["no requirement was detected in the posting"]})
-    return {"labeled": len(entries), "label_agreement": f"{agreed}/{len(entries)}",
+    return {"labeled": len(entries), "label_agreement": f"{agreed}/{len(entries) - unsure}",
+            "unsure": unsure,
             "eligibility_agreement": f"{eligible_agreed}/{eligible_labeled}", "disagreements": disagreements,
             "llm_calls": 0}

@@ -4,6 +4,9 @@ All notable changes to this project are documented here. It uses [Semantic Versi
 A change to the profile format bumps `schema_version` and the major version, with a migration note here.
 
 ## Unreleased
+- Scoring: mandatory vs preferred requirements, transferable experience (`requirements` criterion), friction,
+  S-D tiers, freshness ordering, credibility flags. Optional `evaluation.fresh_days` and `analysis_model`.
+- `jsa analyze` caches the skill's requirement analysis; `jsa eval label` and `jsa eval failures`.
 - Eligibility (pass / fail / unknown) with questions; opt-in `pipeline.enforce_eligibility` and optional
   `background.clearances` / `not_held` keys.
 - `jsa eval` compares scoring with hand-labeled postings.

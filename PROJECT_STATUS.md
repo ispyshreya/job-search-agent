@@ -1,13 +1,13 @@
 # Project status
 
-Last updated: 2026-12-10. Specification: [SPEC.md](SPEC.md).
+Last updated: 2026-12-11. Specification: [SPEC.md](SPEC.md).
 
 ## Where things stand
 | Phase | State |
 |---|---|
 | 1. Configuration and titles | Accepted. Merged (PR #1). |
 | 2. Discovery | **Partially complete.** Merged (PR #2). Real job-alert import has not passed. |
-| 3. Scoring | **In progress.** Eligibility, years penalty and eval harness built; not accepted until it runs on real labels. |
+| 3. Scoring | **Built, not accepted.** Needs the user's 25 labels and a check of the eligibility results. |
 | 4-6 | Not started. |
 
 ## Done
@@ -29,16 +29,27 @@ logs free of link host names and email file names.
 
 Tests: 629 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
 
-**Phase 3 so far (branch `phase-3-scoring`, on top of the follow-up, not committed):**
-- `eligibility.py`: pass / fail / unknown for clearance, citizenship, sponsorship, driver's license,
-  certifications and location. `pipeline.enforce_eligibility` excludes confirmed misses only.
-- Years over the limit now lower the score gradually and never reach 0 (applies to every profile).
-- `jsa eval`: compares scoring with hand labels and lists disagreements with reasons.
-- Fixed: entity-escaped HTML (Greenhouse) was left in descriptions. Cached postings keep it until refetched.
+**Phase 3 (branch `phase-3-scoring`, draft PR #4 stacked on PR #3):**
+- Eligibility pass / fail / unknown; confirmed misses excluded only with `pipeline.enforce_eligibility`.
+- Mandatory vs preferred read from headings and wording; alternatives ("or", "or equivalent experience").
+- Requirement matching against confirmed facts, positions and skills, labelled professional or not and
+  transferred or direct. Scored only when the profile has a `requirements` criterion.
+- Friction, S-D tiers, freshness ordering, credibility flags; years over the limit never score 0.
+- `jsa analyze pending | save`: cached LLM requirement analysis, refused unless it cites confirmed evidence.
+- `jsa eval label | failures | report`: blind sample of 25, rejection check, agreement report.
+- Fixed: escaped HTML in descriptions; a location list including Florida rejected because it also named
+  another country; framework knowledge read as a certification requirement.
 
-Tests: 674 passed, 3 skipped.
+Tests: 747 passed, 3 skipped.
 
-Phase 3 was started while Phase 2 still waits for the real alert import, which it doesn't depend on.
+Phase 3 was built while Phase 2 still waits for the real alert import, which it doesn't depend on.
+
+## Phase 3 acceptance
+| Criterion | State |
+|---|---|
+| The eval harness runs; disagreements listed with reasons | Harness works on synthetic data; **no real labels yet** |
+| Eligibility rejections checked before enforcing | 345 of 772 cached postings fail, all on location or remote residency; audited by Claude, **awaiting the user** |
+| Real LLM analysis round trip | **Not run** |
 
 ## Phase 2 acceptance
 | Criterion | State |
@@ -46,13 +57,22 @@ Phase 3 was started while Phase 2 still waits for the real alert import, which i
 | A forced failure in one source leaves the others working | **Met** (tests, and live on 2026-11-30) |
 | Imports the user's real alerts | **Not met**: waiting for the user's local email setup |
 
+## Candidate questions
+Already answered and recorded in the local profile (don't ask again): work authorization, salary settings,
+excluded roles, claim limits, the skills checklist and which accomplishments are confirmed.
+
+Open: driver's license; security clearance (held or not); one skill still unconfirmed; minor profile gaps
+listed under `gaps` in the profile.
+
 ## Waiting on the user
-- The skills checklist (`users/me/skills-checklist.md` in the data folder): which technologies were used, and where.
+- Label the sample: `jsa eval label`.
+- Check the rejections: `jsa eval failures`. Enforcement stays off until then.
+- Approve the local profile (it is a draft, so live `discover` won't run; `--cached` does).
+- Gmail setup for Phase 2.
 
 ## Next step
-User sets up the `Job Alerts` label and app password ([docs/integrations.md](docs/integrations.md)), runs
-`email fetch`, `review resolve` and `review summary`. Check the importer against the real messages. When it
-passes, mark Phase 2 accepted and start Phase 3.
+User labels the sample and checks the rejections; run `jsa eval` and tune from the disagreements. Separately,
+Phase 2 stays partial until `email fetch` has run against the real mailbox and the importer is checked.
 
 ## Workday investigation (2026-11-30)
 - Automated tests made no live requests (checked with every non-local connection trapped). All live Workday
@@ -75,16 +95,15 @@ passes, mark Phase 2 accepted and start Phase 3.
 3. Confirm Workday behaves under the new limits.
 4. Flag staffing-agency reposts.
 
-## For Phase 3
-- Still to build: competitiveness (professional vs non-professional matches, freshness), friction, tiers,
-  credibility flags, LLM analysis cache.
-- Eligibility reads English wording only. A requirement listed under a "Requirements" heading without
-  "required", "must", "valid" or "active" in its own line is missed.
-- Requirement levels, trainable gaps, stretch criteria and preparation checklists (SPEC.md amendments). The
-  playbooks describe them now; the engine doesn't score them yet.
-- Partial title overlap ranks unrelated roles (sales engineering, procurement, campaigns) as recommended.
-- Language requirements in titles are not read.
-- Salary preferences, part-time and contract rates, and "flag exceptional roles below preference".
+## Limits of Phase 3
+- Rules read English wording and know a fixed list of concepts; other requirement lines stay `unassessed` until
+  the cached analysis covers them.
+- A lab or coursework skill is "partial"; a stated years or production requirement it can't meet is "missing".
+- Requirement levels (basic familiarity vs independent) and preparation checklists live in the playbooks, not
+  the engine.
+- Partial title overlap still ranks some unrelated roles as promising.
+- Language requirements in titles aren't read. Salary ranking by preferred and strong-offer values isn't built.
+- Reposts are detected only by wording or by identical listings within one run.
 
 ## Decisions
 - Manual submission is not the end goal. Dry-run and assisted come first; batch approval and then opt-in

@@ -15,7 +15,7 @@ REQUIRED_APPROVALS = [
     "share_personal_data", "accept_offer", "make_commitment",
 ]
 BUILTIN_CRITERIA = {"title", "content", "location", "compensation", "seniority",
-                    "company", "travel", "arrangement", "industry"}
+                    "company", "travel", "arrangement", "industry", "requirements"}
 
 
 def load(path: Path) -> dict:

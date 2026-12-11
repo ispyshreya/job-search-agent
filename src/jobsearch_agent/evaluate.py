@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import eligibility, employment, geo
+from . import eligibility, employment, geo, requirements, signals
 
 STOP = {"and", "or", "of", "the", "a", "an", "for", "to", "in", "at", "with", "&", "-", "/", "i", "ii", "iii"}
 LEVEL_WORDS = [
@@ -323,7 +323,8 @@ def _with_derived(job: dict) -> dict:
     return j
 
 
-def evaluate(job: dict, prof: dict) -> dict:
+def evaluate(job: dict, prof: dict, analysis: dict | None = None) -> dict:
+    """`analysis` is a cached LLM reading of the requirements (see analysis.py); it replaces the rules' reading."""
     ob, ev = prof["objectives"], prof["evaluation"]
     job = _with_derived(job)
     excluded = []
@@ -361,9 +362,16 @@ def evaluate(job: dict, prof: dict) -> dict:
                      if not (f.startswith("remote role") and any(x.startswith("remote role") for x in excluded))]
 
     breakdown, unknowns, total_w, acc = [], [], 0.0, 0.0
+    match = analysis or requirements.assess(job, prof)
     for crit in ev["criteria"]:
         fn = BUILTINS.get(crit["id"])
-        score, why = fn(job, prof) if fn else c_custom(job, prof, crit)
+        if crit["id"] == "requirements":
+            score = match["score"]
+            met = sum(r["status"] == "strong" for r in match["requirements"] if r["kind"] == "required")
+            total = sum(r["kind"] == "required" for r in match["requirements"])
+            why = f"{met} of {total} stated requirements met professionally" if total else "no requirement recognized"
+        else:
+            score, why = fn(job, prof) if fn else c_custom(job, prof, crit)
         label = crit.get("label") or crit["id"]
         w = crit["weight"]
         if score is None:
@@ -421,4 +429,7 @@ def evaluate(job: dict, prof: dict) -> dict:
     return {"title": job.get("title"), "company": job.get("company"), "url": job.get("url"),
             "rule_score": score, "weighted_score": round(weighted, 2), "verdict": verdict, "excluded_because": excluded,
             "breakdown": breakdown, "adjustments_and_caps": notes, "unknowns": unknowns,
-            "eligibility": qualify, "verified": bool(job.get("verified"))}
+            "eligibility": qualify, "competitiveness": match, "friction": signals.friction(job),
+            "tier": signals.tier(score, verdict, prof, signals.friction(job)["level"]),
+            "fresh": signals.is_fresh(job, prof), "credibility": signals.credibility(job),
+            "verified": bool(job.get("verified"))}

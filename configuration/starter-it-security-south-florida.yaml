@@ -104,6 +104,7 @@ evaluation:
     - {id: seniority, weight: 2}
     - {id: arrangement, weight: 1}
     - {id: content, weight: 1}
+    - {id: requirements, weight: 2}   # stated requirements against your confirmed experience
     - {id: compensation, weight: 1}
   caps: []
   adjustments: []

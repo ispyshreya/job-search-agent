@@ -100,14 +100,15 @@ Profiles never hold secrets. See [integrations.md](integrations.md).
 
 ## Checking the scoring
 
-Label 20-30 real postings yourself, then compare. Create `eval/labels.yaml` next to your profile in the data
-folder (it is personal data, so it never goes in the repository):
+Run `python jsa.py eval label`. It draws 25 postings from the cache once, shows each without any score or
+verdict, and saves your answer (A apply, M maybe, S skip, U unsure, Q quit) after each one, so you can stop and
+resume. Labels live in `eval/` next to your profile in the data folder, never in the repository.
 
-```yaml
-- label: apply            # apply | maybe | skip
-  eligibility: pass       # optional: pass | fail | unknown
-  job: {title: Help Desk Technician, company: Example Co, location: "Miami, FL"}
-  description_file: example-co.txt   # the posting text, saved next to this file
-```
+Then `python jsa.py eval` lists each disagreement with its reasons, and `python jsa.py eval failures` shows a
+spread of eligibility rejections with the text behind each (postings you haven't labeled yet are left out).
 
-Run `python jsa.py eval`. It reads local files only and lists each disagreement with the reasons.
+## Requirement matching
+
+Add `{id: requirements, weight: 2}` to `evaluation.criteria` to let stated requirements affect the score.
+`evaluation.fresh_days` (default 2) orders newer postings first within a tier. `jsa analyze pending` and
+`jsa analyze save` cache the skill's reading of requirements; see `workflows/evaluation.md`.

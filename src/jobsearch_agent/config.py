@@ -58,6 +58,10 @@ def settings(prof: dict) -> list[dict]:
         put("objectives.employment_types", types, "inactive", "set pipeline.enforce_employment_types: true")
     put("pipeline.enforce_employment_types", bool(pipe.get("enforce_employment_types")), "enforced",
         "switch for objectives.employment_types")
+    ev = prof.get("evaluation") or {}
+    put("evaluation.fresh_days", ev.get("fresh_days", 2), "enforced", "newer postings rank first within a tier")
+    put("evaluation.analysis_model", ev.get("analysis_model", "claude-code"), "enforced",
+        "part of the requirement-analysis cache key")
     put("pipeline.enforce_eligibility", bool(pipe.get("enforce_eligibility")), "enforced",
         "excludes confirmed misses (clearance, citizenship, license, certification, location); unknowns are questions")
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from . import geo
+from . import geo, requirements
 
 CLEARANCES = (("ts/sci", 4, r"ts\s*/\s*sci"), ("top secret", 3, r"top[\s-]secret"), ("secret", 2, r"secret"),
               ("public trust", 1, r"public[\s-]trust"))
@@ -31,7 +31,7 @@ def _sentences(text: str):
     """(sentence, same sentence without its 'preferred' / 'not required' clauses)."""
     for s in re.split(r"(?<=[.;!?])\s+|\n+", text):
         kept = ", ".join(c for c in s.split(",") if not _OPTIONAL.search(c))
-        if kept.strip():
+        if kept.strip() or _NO_SPONSOR.search(s):
             yield " ".join(s.split())[:160], kept
 
 
@@ -77,12 +77,13 @@ def _not_held(bg: dict, pattern: str) -> bool:
     return any(re.search(pattern, str(x), re.I) for x in bg.get("not_held") or [])
 
 
-def _clearance(r: _Result, bg: dict, status, kept: str, evidence: str):
+def _clearance(r: _Result, bg: dict, status, kept: str, evidence: str, listed: bool):
     if not re.search(r"\bclearance\b", kept, re.I):
         return
-    if not (_REQUIRED.search(kept) or re.search(r"\bactive\b", kept, re.I)):
+    obtain = re.search(r"\b(?:ability to obtain|able to obtain|obtain|eligib)\w*", kept, re.I)
+    if not (obtain or listed or _REQUIRED.search(kept) or re.search(r"\bactive\b", kept, re.I)):
         return
-    if re.search(r"\b(?:obtain|eligib)\w*", kept, re.I):
+    if obtain:
         r.citizenship(status, False, evidence)  # obtaining a clearance takes citizenship
         return
     level = next((rank for _, rank, rx in CLEARANCES if re.search(rx, kept, re.I)), 1)
@@ -95,8 +96,8 @@ def _clearance(r: _Result, bg: dict, status, kept: str, evidence: str):
         r.add(r.questions, f"Do you hold a security clearance? The posting says: '{evidence}'")
 
 
-def _drivers_license(r: _Result, bg: dict, kept: str, evidence: str):
-    if not _LICENSE.search(kept) or not (_REQUIRED.search(kept) or re.search(r"\bvalid\b", kept, re.I)):
+def _drivers_license(r: _Result, bg: dict, kept: str, evidence: str, listed: bool):
+    if not _LICENSE.search(kept) or not (listed or _REQUIRED.search(kept) or re.search(r"\bvalid\b", kept, re.I)):
         return
     held = [l for l in bg.get("licenses") or [] if re.search("driver", l.get("name", ""), re.I)]
     if any(l.get("status", "active") == "active" for l in held):
@@ -107,9 +108,12 @@ def _drivers_license(r: _Result, bg: dict, kept: str, evidence: str):
         r.add(r.questions, f"Do you have a valid driver's license? The posting says: '{evidence}'")
 
 
-def _certifications(r: _Result, bg: dict, kept: str, evidence: str):
+def _certifications(r: _Result, bg: dict, kept: str, evidence: str, listed: bool):
+    if re.search(r"\b(?:understanding|knowledge|familiar\w*|principles|processes|frameworks?|experience (?:with|in))\b",
+                 kept, re.I) and not re.search(r"\bcertifi\w+", kept, re.I):
+        return  # knowing about something isn't holding its certificate
     wanted = [n for n, rx in CERTS.items() if re.search(rx, kept, re.I)]
-    if not wanted or not _REQUIRED.search(kept):
+    if not wanted or not (listed or _REQUIRED.search(kept)):
         return
 
     def state(name):
@@ -128,6 +132,8 @@ def _certifications(r: _Result, bg: dict, kept: str, evidence: str):
     window = _OBTAIN_WITHIN.search(kept)
     if window:
         r.add(r.notes, f"{label} can be obtained within {window.group(1)} of hire")
+    elif re.search(r"\bor equivalent\b", kept, re.I):
+        r.add(r.questions, f"Does your experience count as equivalent to {label}? The posting says: '{evidence}'")
     elif all(states[n] in ("absent", "expired") for n in missing):
         r.add(r.failures, f"requires {label}: '{evidence}'")
     elif any(states[n] in ("in_progress", "planned") for n in missing):
@@ -154,7 +160,8 @@ def _location(r: _Result, job: dict, prof: dict):
         return
     homes = {geo.state_code(l.get("region")) for l in locations} - {None}
     states = set(geo.states_in(where))
-    if (states and homes and not states & homes) or geo._foreign(where):
+    elsewhere = bool(states and homes and not states & homes) or (not states and geo._foreign(where))
+    if elsewhere and not re.search(r"(?:^|;)\s*(?:US|USA|United States)\s*(?:;|$)", geo._clean(where)):
         r.add(r.failures, f"location is outside your areas: {where}")
     else:
         r.add(r.questions, f"Is '{where or 'an unstated location'}' within your areas?")
@@ -165,17 +172,21 @@ def check(job: dict, prof: dict) -> dict:
     r, bg = _Result(), prof.get("background") or {}
     status, needs_sponsor = _authorization(prof["user"].get("work_authorization"))
     text = geo._clean(f"{job.get('title', '')}.\n{job.get('description', '')}".replace("’", "'"))
-    for evidence, kept in _sentences(text):
-        _clearance(r, bg, status, kept, evidence)
-        _drivers_license(r, bg, kept, evidence)
-        _certifications(r, bg, kept, evidence)
-        if (_CITIZEN.search(kept) and re.search(r"\b(?:must|require\w*|only|mandatory)\b", kept, re.I)
-                and not re.search(r"work authorization|authorized to work", kept, re.I)):
-            r.citizenship(status, bool(re.search(r"permanent resident|green[\s-]card", evidence, re.I)), evidence)
-        if _NO_SPONSOR.search(evidence):
-            if needs_sponsor:
-                r.add(r.failures, f"won't sponsor a visa: '{evidence}'")
-            elif needs_sponsor is None:
-                r.add(r.questions, f"Do you need visa sponsorship? The posting says: '{evidence}'")
+    for section, line in requirements.lines(text):
+        listed, optional = section == "required", section == "preferred"
+        for evidence, kept in _sentences(line):
+            if _NO_SPONSOR.search(evidence):
+                if needs_sponsor:
+                    r.add(r.failures, f"won't sponsor a visa: '{evidence}'")
+                elif needs_sponsor is None:
+                    r.add(r.questions, f"Do you need visa sponsorship? The posting says: '{evidence}'")
+            if optional:
+                continue
+            _clearance(r, bg, status, kept, evidence, listed)
+            _drivers_license(r, bg, kept, evidence, listed)
+            _certifications(r, bg, kept, evidence, listed)
+            if (_CITIZEN.search(kept) and (listed or re.search(r"\b(?:must|require\w*|only|mandatory)\b", kept, re.I))
+                    and not re.search(r"work authorization|authorized to work", kept, re.I)):
+                r.citizenship(status, bool(re.search(r"permanent resident|green[\s-]card", evidence, re.I)), evidence)
     _location(r, job, prof)
     return r.as_dict()
