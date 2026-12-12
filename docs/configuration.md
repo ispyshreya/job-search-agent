@@ -112,11 +112,12 @@ exclusions and per-category results with raw counts, and lists each disagreement
 spread of eligibility rejections with the text behind each (postings you haven't labeled yet are left out).
 
 ## Reading posting details and stale listings
-- `search.read_posting_details: true`: after a live `discover`, SmartRecruiters postings that have no description
+- `search.read_posting_details: true`: after a live `discover`, SmartRecruiters and Workday postings that have no description
   but are not excluded, are in scope, recent and score at least tier C are read one at a time (at most 20 a run,
   twice the usual gap between requests, answers cached 12 hours). Only the posting id is used to build the
   address; any address in a response is ignored. A rate limit stops the reads and the rest wait for the next run.
-  `discover` reports `details: {read, failed, left_for_next_run, stopped}`. Descriptions are saved to the cache.
+  Workday reads are limited to 15 a run and share the Workday request budget and 5-second spacing. See
+  `docs/safety.md` ("Reading Workday job descriptions"). `discover` reports `details: {read, failed, left_for_next_run, stopped}`. Descriptions are saved to the cache.
 - SmartRecruiters listings are read up to 10 pages of 100 postings. If a company has more, the run says the result
   is incomplete.
 - `evaluation.stale_days` (for example 90): older or undated postings appear under `stale_or_unverified`, not in

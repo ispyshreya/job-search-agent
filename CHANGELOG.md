@@ -4,6 +4,12 @@ All notable changes to this project are documented here. It uses [Semantic Versi
 A change to the profile format bumps `schema_version` and the major version, with a migration note here.
 
 ## Unreleased
+- Workday: reads the public description of postings worth reading (`search.read_posting_details`, at most 15 a run,
+  inside the shared Workday budget and pacing). `docs/safety.md` amended (approved): limits on every request.
+- Every request: bounded timeouts, response size caps (20 MB listing, 1 MB detail, after decompression), and the
+  destination checked on the connection itself (resolved addresses must all be public; the socket goes to the
+  checked address); proxy settings ignored.
+- Two verified boards added to the seed list (DYOPATH, Intermex).
 - SmartRecruiters: pages beyond the first 100 postings (cap 1,000 a company, reported as incomplete when hit) and,
   with `search.read_posting_details: true`, reads the public detail page of postings that already look worth
   reading (cap 20 a run, paced, cached 12 h, one fixed destination built from validated ids).

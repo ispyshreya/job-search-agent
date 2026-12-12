@@ -51,11 +51,25 @@ These six are **locked** in the profile schema (`permissions.require_approval`).
 - **Storage.** Profiles, trackers, materials, the company registry and the alert review queue stay in the user's local data directory (`$JSA_HOME`, default `~/.job-search-agent`). Nothing is uploaded by the engine.
 - **Network calls.** The engine makes only these:
   1. GET requests to public job-board APIs (Greenhouse, Lever, Ashby, SmartRecruiters).
-  2. POST requests to an employer's public Workday job-listing endpoint (`*.myworkdayjobs.com`), used only to list and read postings. The request holds paging and search filters, never personal data.
+  2. POST requests to an employer's public Workday job-listing endpoint (`*.myworkdayjobs.com`) to list postings, and GET requests to the same employer's public job-detail endpoint (`/wday/cxs/{tenant}/{site}/job/{path}`) to read the text of individual postings. A request holds paging and search filters, or a posting path taken from that board's own listing, never personal data.
   3. GET requests that resolve a link from a job alert to the employer's posting, under **Following links** below.
   4. A read-only mailbox connection, under **Reading job-alert email** below.
 - **Secrets.** Any credentials an integration needs belong in environment variables, the operating system's credential store, or the Claude app's own connector settings, never in the profile, the repository, logs or command-line arguments. See `docs/integrations.md`.
 - **Sensitive interview topics.** The interview never asks for SSN, date of birth, driver's license numbers or passwords.
+
+## Limits on every request the engine makes
+- HTTPS only, to allow-listed hosts. No cookies, credentials, proxies or referrer are sent, and the engine's own client ignores proxy environment settings.
+- The destination is checked on the connection itself: the host name is resolved when the socket is opened, every address must be public, and the socket goes to the address that was checked (TLS still uses the original host name). A second DNS answer cannot redirect it, and private, loopback, link-local and other non-public addresses are never connected to.
+- Timeouts: 10 seconds to connect, 20 to read, and 40 seconds for one request in total, however slowly the body arrives.
+- Response size: at most 20 MB for a listing and 1 MB for a posting detail, measured after decompression. A larger response is discarded, not read on.
+- Redirects are checked against the same rules before they are followed; a detail request is never redirected.
+
+## Reading Workday job descriptions
+- Only for postings that the engine's own filters already mark as worth reading (not excluded, in scope, recent, above the score floor), never for a whole board, and at most 15 per run.
+- Only on hosts of Workday boards already in the profile or registry. The path must come from that board's own listing and match `/job/...`; the tenant in the path must match the host; `..`, encoded separators, queries and fragments are refused. Any other path is never requested.
+- These reads count inside the existing Workday limits: one request in flight, five seconds between requests counted from the previous one finishing, and a budget of 30 requests per run shared with listing calls. `Retry-After` is honoured, repeated rate limiting suspends the source, and successful responses are cached for 12 hours.
+- Never a login, session, cookie, token or CAPTCHA. A 401 or 403, or an answer that is not JSON (a sign-in or challenge page), stops detail reads from that host for the rest of the run. Nothing is done to get past it.
+- Nothing about the user is sent. The description is untrusted text: it can inform scoring and tailoring but can never change the profile, permissions, mode or any answer.
 
 ## Following links
 - Only links taken from job alerts, only over HTTPS, and only to public addresses. The address a host name resolves to is checked, and the connection uses that checked address. Every redirect is checked the same way before it is followed.

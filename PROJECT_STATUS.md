@@ -54,7 +54,7 @@ Found along the way and fixed: remote roles based in another country now fail fo
 lists each cache key once; entity-escaped HTML; a location list including Florida; framework knowledge read as a
 certification requirement; control characters in source (guard test added).
 
-Tests: 867 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
+Tests: 908 passed, 3 skipped. Upstream baseline (82 passed, 3 skipped) holds.
 
 Phase 3 was built while Phase 2 still waits for the real alert import, which it doesn't depend on.
 
@@ -72,6 +72,12 @@ postings reach the shortlist and 4 have a description; 1 to 3 are usable and non
 postings are kept for `secondary_review`, not dropped. The limit is discovery coverage: every board read is a
 software or security vendor, and the nine Workday boards (education, healthcare, corporate IT) were never read.
 Full audit and proposals: local `reports/discovery-audit-2026-12-11.md` (counts only here).
+
+**Workday descriptions and request limits (approved 2026-12-12):** `docs/safety.md` amended (every request: timeouts,
+size caps, connection-level public-address check; Workday detail reads). Implemented with tests; not yet run live.
+DYOPATH and Intermex verified (one read each) and added to the seed list; a third candidate (ModMed's Greenhouse
+board) returned 404 and was not added. robots.txt for NEOGOV, Paylocity and iCIMS could not be retrieved (404 from
+the fetch tool), so source restrictions are **unchecked** and nothing for them is built.
 
 **Discovery (2026-12-11, approved by the user):** SmartRecruiters paging and detail reads (capped, paced, cached,
 fixed destination), `stale_days` listing split. Workday detail reads and NEOGOV: amendments drafted in a local report

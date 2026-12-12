@@ -58,3 +58,10 @@ boards:
   - {name: Drata, ats: ashby, id: drata, verified_on: "2026-11-30", evidence: "https://jobs.ashbyhq.com/drata"}
   - {name: Secureframe, ats: ashby, id: secureframe, verified_on: "2026-11-30",
      evidence: "https://jobs.ashbyhq.com/secureframe"}
+  # --- Found by role-first search, 2026-12-11 (board read once; the board's own company name matched) ---
+  # Managed service provider with Miami service desk and field roles; headquartered in Houston.
+  - {name: DYOPATH, ats: greenhouse, id: dyopath, verified_on: "2026-12-11",
+     evidence: "https://job-boards.greenhouse.io/dyopath"}
+  # Miami-headquartered financial services company (corporate IT and support roles come and go).
+  - {name: Intermex, ats: greenhouse, id: intermexwiretransfer, verified_on: "2026-12-11",
+     evidence: "https://job-boards.greenhouse.io/intermexwiretransfer"}

@@ -22,6 +22,9 @@ WORKDAY_MAX_PAGES = 2  # per search
 SR_PAGE = 100
 SR_MAX_PAGES = 10        # at most 1,000 postings per company per run
 SR_DETAIL_BUDGET = 20    # posting detail reads per run
+WORKDAY_DETAIL_BUDGET = 15   # Workday description reads per run, inside the shared Workday request budget
+_WD_JOB_URL = re.compile(r"https://([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com/([A-Za-z0-9_-]+)/job/"
+                         r"([A-Za-z0-9_.%()~,+-]+(?:/[A-Za-z0-9_.%()~,+-]+)*)")
 _SR_ID = re.compile(r"smartrecruiters:([A-Za-z0-9][A-Za-z0-9._%-]*):([A-Za-z0-9-]{1,64})")
 
 
@@ -157,6 +160,61 @@ def _sr_detail_url(job: dict) -> str | None:
     return f"https://api.smartrecruiters.com/v1/companies/{m.group(1)}/postings/{m.group(2)}" if m else None
 
 
+def _wd_detail_url(job: dict) -> str | None:
+    """The Workday detail endpoint for a posting on a board's own public address; anything odd gives None."""
+    m = _WD_JOB_URL.fullmatch(str(job.get("url") or ""))
+    if not m or any(seg in (".", "..") for seg in m.group(4).split("/")):
+        return None
+    tenant, shard, site, rest = m.groups()
+    url = f"https://{tenant}.{shard}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/job/{rest}"
+    try:
+        net.check_detail(url)
+    except net.BlockedURL:
+        return None
+    return url
+
+
+def _read_details(todo: list[tuple[dict, str]], budget: int, text_of) -> dict:
+    result = {"read": 0, "failed": 0, "left_for_next_run": 0, "stopped": False}
+    for n, (job, url) in enumerate(todo):
+        if result["read"] + result["failed"] >= budget:
+            result["left_for_next_run"] = len(todo) - n
+            break
+        try:
+            data = net.default().get_detail(url)
+        except net.Held:
+            result["stopped"], result["left_for_next_run"] = True, len(todo) - n
+            break
+        except net.StatusError as e:
+            if e.code == 429:
+                result["stopped"], result["left_for_next_run"] = True, len(todo) - n
+                break
+            result["failed"] += 1
+            continue
+        except Exception:
+            result["failed"] += 1
+            continue
+        text = text_of(data)
+        if text.strip():
+            job["description"] = text
+            result["read"] += 1
+        else:
+            result["failed"] += 1
+    return result
+
+
+def enrich_workday(items: list[dict], budget: int = WORKDAY_DETAIL_BUDGET) -> dict:
+    """Fill in Workday descriptions from each posting's public detail endpoint. Same limits as the listing calls."""
+    todo, seen = [], set()
+    for job in items:
+        url = _wd_detail_url(job)
+        if url and not (job.get("description") or "").strip() and url not in seen:
+            seen.add(url)
+            todo.append((job, url))
+    return _read_details(todo, budget, lambda d: jobs.strip_html(((d or {}).get("jobPostingInfo") or {})
+                                                                 .get("jobDescription", "")))
+
+
 def enrich_smartrecruiters(items: list[dict], budget: int = SR_DETAIL_BUDGET) -> dict:
     """Fill in descriptions by reading posting details, at most `budget` a run. Mutates the postings.
 
@@ -175,7 +233,7 @@ def enrich_smartrecruiters(items: list[dict], budget: int = SR_DETAIL_BUDGET) ->
             result["left_for_next_run"] = len(todo) - n
             break
         try:
-            data = net.default().get_json_cached(url)
+            data = net.default().get_detail(url)
         except net.Held:
             result["stopped"], result["left_for_next_run"] = True, len(todo) - n
             break

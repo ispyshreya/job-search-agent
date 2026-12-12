@@ -404,21 +404,27 @@ def cmd_discover(args):
 
 
 def _read_details(fetched: list, prof: dict, days) -> dict:
-    """Read posting details only for SmartRecruiters postings that already look worth reading."""
+    """Read posting details only for postings that already look worth reading (SmartRecruiters, Workday)."""
     from . import discover
     from .evaluate import evaluate
     cutoff = (prof["evaluation"].get("tier_cutoffs") or {}).get("C", 5.5)
-    ranked = []
+    ranked = {"smartrecruiters": [], "workday": []}
     for _, found, _ in fetched:
         for job in found:
-            if (job.get("source") or "").startswith("smartrecruiters:") and not (job.get("description") or "").strip() \
-                    and discover.recent(job, days):
+            kind = (job.get("source") or "").split(":")[0]
+            if kind in ranked and not (job.get("description") or "").strip() and discover.recent(job, days):
                 ev = evaluate(job, prof)
-                if ev["verdict"] != "excluded" and ev["geography"]["in_scope"] and ev["open_status"] == "current" \
-                        and ev["rule_score"] >= cutoff and not ev["secondary_review"]:
-                    ranked.append((-ev["rule_score"], job))
-    ranked.sort(key=lambda pair: pair[0])
-    return discover.enrich_smartrecruiters([job for _, job in ranked])
+                if (ev["verdict"] != "excluded" and ev["geography"]["in_scope"] and ev["open_status"] == "current"
+                        and ev["rule_score"] >= cutoff and not ev["secondary_review"]):
+                    ranked[kind].append((-ev["rule_score"], job))
+    total = {"read": 0, "failed": 0, "left_for_next_run": 0, "stopped": False}
+    for kind, enrich in (("smartrecruiters", discover.enrich_smartrecruiters), ("workday", discover.enrich_workday)):
+        ranked[kind].sort(key=lambda pair: pair[0])
+        part = enrich([job for _, job in ranked[kind]])
+        for k in ("read", "failed", "left_for_next_run"):
+            total[k] += part[k]
+        total["stopped"] = total["stopped"] or part["stopped"]
+    return total
 
 
 def cmd_track(args):
