@@ -58,6 +58,26 @@ def settings(prof: dict) -> list[dict]:
         put("objectives.employment_types", types, "inactive", "set pipeline.enforce_employment_types: true")
     put("pipeline.enforce_employment_types", bool(pipe.get("enforce_employment_types")), "enforced",
         "switch for objectives.employment_types")
+    ev = prof.get("evaluation") or {}
+    floor = ev.get("min_title_match")
+    put("evaluation.min_title_match", floor, "enforced" if floor is not None else "inactive",
+        "titles scoring below this are never recommended" if floor is not None else "set e.g. 0.5 to stop unrelated titles being recommended")
+    need = bool(ev.get("require_description"))
+    put("evaluation.require_description", need, "enforced" if need else "inactive",
+        "postings with no description are held for reading, never recommended blind" if need
+        else "set true so postings with no description (SmartRecruiters, Workday) aren't recommended blind")
+    stale = ev.get("stale_days")
+    put("evaluation.stale_days", stale, "enforced" if stale else "inactive",
+        "older or undated postings are listed apart from current openings" if stale
+        else "set e.g. 90 so old or undated listings don't count as current openings")
+    put("search.read_posting_details", bool((prof.get("search") or {}).get("read_posting_details")),
+        "enforced" if (prof.get("search") or {}).get("read_posting_details") else "inactive",
+        "reads public detail pages for postings that could matter (capped per run)")
+    put("evaluation.fresh_days", ev.get("fresh_days", 2), "enforced", "newer postings rank first within a tier")
+    put("evaluation.analysis_model", ev.get("analysis_model", "claude-code"), "enforced",
+        "part of the requirement-analysis cache key")
+    put("pipeline.enforce_eligibility", bool(pipe.get("enforce_eligibility")), "enforced",
+        "excludes confirmed misses (clearance, citizenship, license, certification, location); unknowns are questions")
 
     locations = ob.get("locations", [])
     residency = next((l["residency"] for l in locations if l["name"].lower() == "remote" and l.get("residency")), None)
@@ -66,7 +86,7 @@ def settings(prof: dict) -> list[dict]:
             "remote jobs closed to this state are excluded; unclear ones are flagged")
     else:
         put("objectives.locations.residency", None, "inactive", "add residency to the Remote location")
-    scored("locations", "location", "jobs outside these areas score low but are not excluded (Phase 3)")
+    scored("locations", "location", "jobs outside these areas score low; enforce_eligibility excludes onsite jobs in other states")
     scored("target_titles", "title")
     scored("title_synonyms", "title", "also used for search links when search.queries is empty")
     scored("work_arrangements", "arrangement")

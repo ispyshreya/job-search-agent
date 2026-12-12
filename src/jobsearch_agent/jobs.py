@@ -118,7 +118,7 @@ def normalize(raw: dict, source: str = "manual") -> dict:
     """Fill derived fields (pay, years, travel, arrangement) without overwriting given ones."""
     job = dict(raw)
     job.setdefault("source", source)
-    job["description"] = strip_html(job.get("description")) if "<" in (job.get("description") or "") else (job.get("description") or "")
+    job["description"] = strip_html(job.get("description")) if re.search(r"<|&lt;", job.get("description") or "") else (job.get("description") or "")
     desc = job["description"]
     if job.get("pay_min") is None and job.get("pay_max") is None:
         job.update({k: v for k, v in parse_pay(job.get("pay_text") or desc).items() if v is not None})

@@ -2,7 +2,8 @@
 
 All endpoints here are public, unauthenticated JSON APIs that employers publish
 for their own career pages. No scraping of login-walled sites, and no LinkedIn.
-Workday is read from its listing search only, so those jobs have no description.
+Workday is read from its listing search only, so those jobs have no description. SmartRecruiters details are read
+only for postings worth reading (see enrich_smartrecruiters).
 Each adapter returns raw dicts normalized to schemas/job.schema.json.
 """
 from __future__ import annotations
@@ -18,6 +19,13 @@ _BOARD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%-]*")
 _WORKDAY_ID = re.compile(r"([a-z0-9-]+)\.(wd\d+)/([A-Za-z0-9_-]+)")
 WORKDAY_PAGE = 20
 WORKDAY_MAX_PAGES = 2  # per search
+SR_PAGE = 100
+SR_MAX_PAGES = 10        # at most 1,000 postings per company per run
+SR_DETAIL_BUDGET = 20    # posting detail reads per run
+WORKDAY_DETAIL_BUDGET = 15   # Workday description reads per run, inside the shared Workday request budget
+_WD_JOB_URL = re.compile(r"https://([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com/([A-Za-z0-9_-]+)/job/"
+                         r"([A-Za-z0-9_.%()~,+-]+(?:/[A-Za-z0-9_.%()~,+-]+)*)")
+_SR_ID = re.compile(r"smartrecruiters:([A-Za-z0-9][A-Za-z0-9._%-]*):([A-Za-z0-9-]{1,64})")
 
 
 def _get_json(url: str):
@@ -104,29 +112,149 @@ def ashby(org: str, company: str | None = None) -> list[dict]:
     return out
 
 
-def smartrecruiters(company_id: str, company: str | None = None, with_details: bool = False) -> list[dict]:
-    data = _get_json(f"https://api.smartrecruiters.com/v1/companies/{company_id}/postings?limit=100")
-    out = []
-    for j in data.get("content", []):
-        loc = j.get("location") or {}
-        desc = ""
-        if with_details and j.get("ref"):
-            try:
-                d = _get_json(j["ref"])
-                secs = (d.get("jobAd") or {}).get("sections") or {}
-                desc = "\n".join(jobs.strip_html((secs.get(k) or {}).get("text", "")) for k in
-                                 ("jobDescription", "qualifications", "additionalInformation"))
-            except Exception:  # details are optional; keep the listing
-                desc = ""
-        out.append(jobs.normalize({
-            "title": j.get("name", ""), "company": company or (j.get("company") or {}).get("name") or company_id,
-            "location": ", ".join(x for x in (loc.get("city"), loc.get("region"), loc.get("country")) if x),
-            "work_arrangement": "remote" if loc.get("remote") else None,
-            "url": f"https://jobs.smartrecruiters.com/{company_id}/{j.get('id')}",
-            "posted_date": _iso(j.get("releasedDate")), "description": desc, "verified": True,
-            **_ids(f"smartrecruiters:{company_id}", j.get("id"), j.get("refNumber")),
-        }, source=f"smartrecruiters:{company_id}"))
-    return out
+class Truncated(Exception):
+    """The page limit was reached before the listing ended."""
+
+
+def smartrecruiters(company_id: str, company: str | None = None) -> list[dict]:
+    """Every posting up to the page cap. A failure after the first page keeps what was read (Partial)."""
+    found: dict[str, dict] = {}
+    total = 0
+    for page in range(SR_MAX_PAGES):
+        offset = page * SR_PAGE
+        try:
+            data = _get_json(f"https://api.smartrecruiters.com/v1/companies/{company_id}/postings"
+                             f"?limit={SR_PAGE}&offset={offset}")
+        except Exception as e:
+            if found:
+                raise Partial(list(found.values()), e) from e
+            raise
+        total = data.get("totalFound") or total
+        content = data.get("content", [])
+        for j in content:
+            if j.get("id") and str(j["id"]) not in found:
+                found[str(j["id"])] = _sr_job(j, company_id, company)
+        if len(content) < SR_PAGE or (total and offset + SR_PAGE >= total):
+            return list(found.values())
+    if total and len(found) < total:
+        raise Partial(list(found.values()), Truncated(f"read {len(found)} of {total} postings (page limit)"))
+    return list(found.values())
+
+
+def _sr_job(j: dict, company_id: str, company: str | None) -> dict:
+    loc = j.get("location") or {}
+    desc = ""
+    return jobs.normalize({
+        "title": j.get("name", ""), "company": company or (j.get("company") or {}).get("name") or company_id,
+        "location": ", ".join(x for x in (loc.get("city"), loc.get("region"), loc.get("country")) if x),
+        "work_arrangement": "remote" if loc.get("remote") else None,
+        "url": f"https://jobs.smartrecruiters.com/{company_id}/{j.get('id')}",
+        "posted_date": _iso(j.get("releasedDate")), "description": desc, "verified": True,
+        **_ids(f"smartrecruiters:{company_id}", j.get("id"), j.get("refNumber")),
+    }, source=f"smartrecruiters:{company_id}")
+
+
+def _sr_detail_url(job: dict) -> str | None:
+    """The one place a SmartRecruiters detail is read from, built from validated ids; never from a response."""
+    m = _SR_ID.fullmatch(str(job.get("posting_id") or ""))
+    return f"https://api.smartrecruiters.com/v1/companies/{m.group(1)}/postings/{m.group(2)}" if m else None
+
+
+def _wd_detail_url(job: dict) -> str | None:
+    """The Workday detail endpoint for a posting on a board's own public address; anything odd gives None."""
+    m = _WD_JOB_URL.fullmatch(str(job.get("url") or ""))
+    if not m or any(seg in (".", "..") for seg in m.group(4).split("/")):
+        return None
+    tenant, shard, site, rest = m.groups()
+    url = f"https://{tenant}.{shard}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/job/{rest}"
+    try:
+        net.check_detail(url)
+    except net.BlockedURL:
+        return None
+    return url
+
+
+def _read_details(todo: list[tuple[dict, str]], budget: int, text_of) -> dict:
+    result = {"read": 0, "failed": 0, "left_for_next_run": 0, "stopped": False}
+    for n, (job, url) in enumerate(todo):
+        if result["read"] + result["failed"] >= budget:
+            result["left_for_next_run"] = len(todo) - n
+            break
+        try:
+            data = net.default().get_detail(url)
+        except net.Held:
+            result["stopped"], result["left_for_next_run"] = True, len(todo) - n
+            break
+        except net.StatusError as e:
+            if e.code == 429:
+                result["stopped"], result["left_for_next_run"] = True, len(todo) - n
+                break
+            result["failed"] += 1
+            continue
+        except Exception:
+            result["failed"] += 1
+            continue
+        text = text_of(data)
+        if text.strip():
+            job["description"] = text
+            result["read"] += 1
+        else:
+            result["failed"] += 1
+    return result
+
+
+def enrich_workday(items: list[dict], budget: int = WORKDAY_DETAIL_BUDGET) -> dict:
+    """Fill in Workday descriptions from each posting's public detail endpoint. Same limits as the listing calls."""
+    todo, seen = [], set()
+    for job in items:
+        url = _wd_detail_url(job)
+        if url and not (job.get("description") or "").strip() and url not in seen:
+            seen.add(url)
+            todo.append((job, url))
+    return _read_details(todo, budget, lambda d: jobs.strip_html(((d or {}).get("jobPostingInfo") or {})
+                                                                 .get("jobDescription", "")))
+
+
+def enrich_smartrecruiters(items: list[dict], budget: int = SR_DETAIL_BUDGET) -> dict:
+    """Fill in descriptions by reading posting details, at most `budget` a run. Mutates the postings.
+
+    Read-only GETs on the approved SmartRecruiters host: paced, cached, deduplicated. A rate limit or suspension
+    stops the reads quietly; the rest wait for the next run.
+    """
+    todo, seen = [], set()
+    for job in items:
+        url = _sr_detail_url(job)
+        if url and not (job.get("description") or "").strip() and url not in seen:
+            seen.add(url)
+            todo.append((job, url))
+    result = {"read": 0, "failed": 0, "left_for_next_run": 0, "stopped": False}
+    for n, (job, url) in enumerate(todo):
+        if result["read"] + result["failed"] >= budget:
+            result["left_for_next_run"] = len(todo) - n
+            break
+        try:
+            data = net.default().get_detail(url)
+        except net.Held:
+            result["stopped"], result["left_for_next_run"] = True, len(todo) - n
+            break
+        except net.StatusError as e:
+            if e.code == 429:
+                result["stopped"], result["left_for_next_run"] = True, len(todo) - n
+                break
+            result["failed"] += 1
+            continue
+        except Exception:
+            result["failed"] += 1
+            continue
+        secs = (data.get("jobAd") or {}).get("sections") or {}
+        text = "\n".join(jobs.strip_html((secs.get(k) or {}).get("text", "")) for k in
+                         ("jobDescription", "qualifications", "additionalInformation") if secs.get(k))
+        if text.strip():
+            job["description"] = text
+            result["read"] += 1
+        else:
+            result["failed"] += 1
+    return result
 
 
 def workday_date(text: str | None) -> str | None:
@@ -222,6 +350,8 @@ def fetch_source(src: dict) -> tuple[list[dict], str | None]:
 
 
 def _explain(error: Exception) -> str:
+    if isinstance(error, Truncated):
+        return f"{error}; results are incomplete"
     if isinstance(error, net.Held):
         return f"skipped: {error}"
     if isinstance(error, net.StatusError):

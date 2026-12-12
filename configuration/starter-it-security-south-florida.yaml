@@ -28,6 +28,7 @@ pipeline:
   mode: dry-run                  # dry-run | assisted
   max_daily_applications: 25
   enforce_employment_types: true
+  enforce_eligibility: true      # only confirmed misses are excluded; the rest become questions
 
 objectives:
   summary: Entry-level IT support or security role in South Florida, or remote and open to Florida residents.
@@ -94,6 +95,7 @@ objectives:
 
 evaluation:
   recommend_threshold: 6
+  min_title_match: 0.5           # unrelated titles are never recommended, however well they score elsewhere
   strong_match_threshold: 8
   tier_cutoffs: {S: 8.5, A: 7.5, B: 6.5, C: 5.5}   # used once tiering is built
   hard_filters: []               # each rule describes a DISQUALIFYING condition
@@ -103,6 +105,7 @@ evaluation:
     - {id: seniority, weight: 2}
     - {id: arrangement, weight: 1}
     - {id: content, weight: 1}
+    - {id: requirements, weight: 2}   # stated requirements against your confirmed experience
     - {id: compensation, weight: 1}
   caps: []
   adjustments: []

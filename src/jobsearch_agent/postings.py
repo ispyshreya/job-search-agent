@@ -4,15 +4,23 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 from pathlib import Path
+
+from .jobs import strip_html
 
 
 def load(path: Path) -> dict:
     """{source label: {"source": {...}, "fetched_at": iso, "jobs": [...]}}"""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))["sources"]
+        sources = json.loads(path.read_text(encoding="utf-8"))["sources"]
     except (OSError, ValueError, KeyError):
         return {}
+    for entry in sources.values():  # postings cached before escaped HTML was cleaned
+        for job in entry.get("jobs", []):
+            if re.search(r"<(?:/?\w)|&lt;", job.get("description") or ""):
+                job["description"] = strip_html(job["description"])
+    return sources
 
 
 def _label(source: dict) -> str:

@@ -66,6 +66,8 @@ All of these are optional. A profile without them behaves as before.
 | `objectives.locations[].residency` | On the `Remote` entry: your state. Remote jobs closed to it are excluded; unclear ones are listed under `unknowns`. |
 | `objectives.locations[].search_as` | Place text used in search links. |
 | `objectives.employment_types` | `full_time`, `part_time`, `contract`, `contract_to_hire`, `temporary`, `internship`, `freelance`. |
+| `pipeline.enforce_eligibility` | `true` excludes postings the profile confirms you can't hold. Anything unrecorded becomes a question, never an exclusion. |
+| `background.clearances`, `background.not_held` | Clearances you hold; requirements you confirm you don't have (`security clearance`, `driver's license`, a certification name). |
 | `pipeline.enforce_employment_types` | `true` excludes postings that state another type. Unstated types are flagged, not excluded. |
 | `evaluation.tier_cutoffs` | `{S, A, B, C}` minimum scores. Reserved until tiering exists. |
 | `search.use_company_registry` | `true` records employers in `companies.json`, and `jsa discover` also reads boards learned from job alerts. Set `enabled: false` on an entry there to stop reading it. |
@@ -95,3 +97,57 @@ answer, and the number of LLM calls (always 0 for the Python engine).
 
 ## Secrets
 Profiles never hold secrets. See [integrations.md](integrations.md).
+
+## Checking the scoring
+
+Run `python jsa.py eval label`. It draws 25 postings from the cache once, shows each without any score or
+verdict, and saves your answer (A apply, M maybe, S skip, U unsure, Q quit) after each one, so you can stop and
+resume. Labels live in `eval/` next to your profile in the data folder, never in the repository.
+
+Run `python jsa.py eval label --set holdout` for a second, separate set. Tune scoring against the main set only,
+then check the holdout once: its report withholds item detail and counts each run.
+
+Then `python jsa.py eval` reports apply recall, recommendation precision, apply-versus-skip disagreements, false
+exclusions and per-category results with raw counts, and lists each disagreement with its reasons, and `python jsa.py eval failures` shows a
+spread of eligibility rejections with the text behind each (postings you haven't labeled yet are left out).
+
+## Reading posting details and stale listings
+- `search.read_posting_details: true`: after a live `discover`, SmartRecruiters and Workday postings that have no description
+  but are not excluded, are in scope, recent and score at least tier C are read one at a time (at most 20 a run,
+  twice the usual gap between requests, answers cached 12 hours). Only the posting id is used to build the
+  address; any address in a response is ignored. A rate limit stops the reads and the rest wait for the next run.
+  Workday reads are limited to 15 a run and share the Workday request budget and 5-second spacing. See
+  `docs/safety.md` ("Reading Workday job descriptions"). `discover` reports `details: {read, failed, left_for_next_run, stopped}`. Descriptions are saved to the cache.
+- SmartRecruiters listings are read up to 10 pages of 100 postings. If a company has more, the run says the result
+  is incomplete.
+- `evaluation.stale_days` (for example 90): older or undated postings appear under `stale_or_unverified`, not in
+  `top`, however well they score.
+
+## Where a posting sits (geography)
+Every evaluation carries `geography`: `local`, `us_remote`, `fl_relocation` (in Florida, outside your commuting
+areas), `us_relocation` (out of state, or remote but closed to your state), `international` or `ambiguous`
+(needs investigation), plus `in_scope`. Reuses `objectives.locations` and `objectives.relocation`:
+- `relocation.willing: true` brings out-of-state postings into scope; `conditions` records your terms.
+- `relocation.international: true` (with `willing`) is the only way other countries come into scope.
+- `discover` shows `top` (local and remote), `relocation`, `to_investigate`, `secondary_review` and
+  `needs_description` as separate lists and reports `geography.out_of_scope` counts. Nothing is deleted; hard
+  eligibility enforcement is still the separate `pipeline.enforce_eligibility`.
+- `background.languages: [{language, proficiency: native|professional|conversational|basic|none}]` turns on
+  language checks ("Spanish-speaking", "fluent in Japanese"). A language you haven't recorded becomes a question.
+- `track update --set status=skipped --set decision_reason=<reason>` records why (`location`, `commute`,
+  `relocation`, `too_senior`, `unrelated`, `pay`, `hours_or_shift`, `language`, ...). It is evidence only and
+  never edits your preferences.
+
+## Requirement matching
+
+Add `{id: requirements, weight: 2}` to `evaluation.criteria` to let stated requirements affect the score.
+`evaluation.fresh_days` (default 2) orders newer postings first within a tier. `jsa analyze pending` and
+`jsa analyze save` cache the skill's reading of requirements; see `workflows/evaluation.md`.
+
+`evaluation.require_description: true` holds postings that have no description (SmartRecruiters and Workday
+listings carry none) under the recommend threshold and lists them under `needs_description`, so a title and
+location alone never earn a recommendation. Off unless set.
+
+`evaluation.min_title_match` (for example 0.5) keeps postings whose title doesn't resemble your targets under the
+recommend threshold, however well they score on location or arrangement. They are kept: `discover` lists the ones
+that would otherwise have qualified under `secondary_review`.

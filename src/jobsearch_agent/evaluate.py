@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import employment, geo
+from . import eligibility, employment, geo, requirements, signals
 
 STOP = {"and", "or", "of", "the", "a", "an", "for", "to", "in", "at", "with", "&", "-", "/", "i", "ii", "iii"}
 LEVEL_WORDS = [
@@ -92,25 +92,71 @@ def excluded_roles(title: str, objectives: dict) -> list[str]:
     return [p for p in objectives.get("role_titles_exclude") or [] if _norm_phrase(p) in t]
 
 
+# Words that make a title a different job level. "II" and "2" are a step up; the rest are well above entry level.
+_SENIOR = {"senior", "lead", "principal", "staff", "manager", "director", "head", "vp", "vice", "president", "chief",
+           "architect", "supervisor", "iii", "iv", "v", "vi", "3", "4"}
+_STEP_UP = {"ii", "2"}
+# Words that say what kind of worker, not which field. A title made only of these tells us nothing.
+_NEUTRAL = {"entry", "level", "junior", "jr", "associate", "tier", "1", "i", "remote", "hybrid", "onsite", "it", "full",
+            "time", "part", "contract", "temporary", "new", "grad", "graduate"}
+_GENERIC = {"analyst", "specialist", "technician", "associate", "coordinator", "representative", "administrator",
+            "engineer", "support", "assistant", "consultant", "agent", "officer", "clerk", "tech", "of", "the", "and"}
+
+
+def _words(text: str) -> list[str]:
+    return _norm_phrase(text).split()
+
+
+def _find(words: list[str], phrase: list[str]) -> int | None:
+    for i in range(len(words) - len(phrase) + 1):
+        if words[i:i + len(phrase)] == phrase:
+            return i
+    return None
+
+
 def c_title(job, prof):
+    """1.0 only when a target title or synonym appears whole, as words, with no other job level in the title."""
     title = job.get("title", "")
-    tl = title.lower()
-    best, best_t = 0.0, None
-    for t in prof["objectives"]["target_titles"]:
-        if t.lower() in tl or tl in t.lower():
-            return 1.0, f"title matches target '{t}'"
-        tt = _tokens(t)
-        if tt:
-            ov = len(tt & _tokens(title)) / len(tt)
-            if ov > best:
-                best, best_t = ov, t
-    for family, phrases in (prof["objectives"].get("title_synonyms") or {}).items():
-        for phrase in phrases:
-            if _norm_phrase(phrase) in _norm_phrase(title):
-                return 1.0, f"title matches '{phrase}' ({family.replace('_', ' ')})"
-    if best_t is None or best == 0:
-        return 0.0, "title doesn't resemble any target title"
-    return round(best, 2), f"title partially matches '{best_t}' ({best:.0%} of its words)"
+    words = _words(re.split(r"\s[-–—|]\s|[,(|/:]", title)[0]) or _words(title)  # before any "- Miami" tail
+    phrases = [(t, None) for t in prof["objectives"]["target_titles"]]
+    for family, items in (prof["objectives"].get("title_synonyms") or {}).items():
+        phrases += [(p, family) for p in items]
+    best, why = 0.0, "title doesn't resemble any target title"
+    for phrase, family in phrases:
+        target = _words(phrase)
+        at = _find(words, target) if target else None
+        if at is None:
+            continue
+        extras = words[:at] + words[at + len(target):]
+        label = f"'{phrase}'" + (f" ({family.replace('_', ' ')})" if family else "")
+        found = {w for w in extras if w in _SENIOR}
+        if found:
+            score, note = 0.3, f"title names a more senior level ({', '.join(sorted(found))}) than {label}"
+        elif any(w in _STEP_UP for w in extras):
+            score, note = 0.6, f"title is a second level of {label}"
+        elif [w for w in extras if w not in _NEUTRAL | _GENERIC]:
+            score, note = 0.6, f"title adds other words to {label}: {' '.join(extras)}"
+        else:
+            score, note = 1.0, f"title matches {'target ' if family is None else ''}{label}"
+        if score > best:
+            best, why = score, note
+    if best:
+        return best, why
+    # no whole phrase: compare words, but generic words alone never make a match
+    mine = set(_tokens(title))
+    for target in prof["objectives"]["target_titles"]:
+        want = set(_tokens(target))
+        if not want:
+            continue
+        overlap = len(want & mine) / len(want)
+        if not (want - _GENERIC) & mine:
+            overlap = min(overlap, 0.3)
+        if mine & _SENIOR or set(words) & _SENIOR:
+            overlap = min(overlap, 0.3)
+        overlap = min(overlap, 0.7)
+        if overlap > best:
+            best, why = round(overlap, 2), f"title partially matches '{target}' ({overlap:.0%} of its words)"
+    return best, why
 
 
 def c_content(job, prof):
@@ -155,6 +201,48 @@ def _location_hit(job, loc):
     return any(n.lower() in jl for n in names if n)
 
 
+def geo_class(job, prof) -> dict:
+    """Where the posting sits relative to the candidate, separate from how well it fits.
+
+    local | us_remote | fl_relocation | us_relocation | international | ambiguous, plus `in_scope`:
+    whether the profile allows considering it. Out-of-state is in scope only when relocating is allowed, and
+    other countries only when `relocation.international` is also set.
+    """
+    ob = prof["objectives"]
+    reloc = ob.get("relocation") or {}
+    locs = ob.get("locations") or []
+    where = job.get("location") or ""
+    homes = {geo.state_code(l.get("region")) for l in locs} - {None}
+    clean = geo._clean(where)
+    states = geo.states_in(clean)
+    us = bool(geo._US.search(clean))
+
+    def out(cls, why):
+        scope = {"local": True, "us_remote": True, "ambiguous": True, "fl_relocation": True,
+                 "us_relocation": bool(reloc.get("willing")),
+                 "international": bool(reloc.get("willing") and reloc.get("international"))}[cls]
+        return {"class": cls, "in_scope": scope, "why": why}
+
+    if geo._foreign(clean) and not us and not states:
+        return out("international", f"outside the United States ({where})")
+    if _is_remote(job):
+        check = remote_check(job, prof)
+        if check is None:
+            return out("us_remote", "remote")
+        if check[1] == "eligible":
+            return out("us_remote", f"remote, open to {check[0]} residents")
+        if check[1] == "ineligible":
+            return out("us_relocation", f"remote but residency elsewhere: {check[2]}")
+        return out("ambiguous", f"remote; residency rule unclear: {check[2]}")
+    if any(_location_hit(job, l) for l in locs if l["name"].lower() != "remote"):
+        return out("local", f"in {where}")
+    if states and homes & set(states):
+        return out("fl_relocation", f"in-state but outside your commuting areas ({where})")
+    if states:
+        return out("us_relocation", f"out of state ({where})")
+    return out("ambiguous", "location not stated" if not where else f"can't place '{where}'")
+
+
 def c_location(job, prof):
     locs = prof["objectives"].get("locations", [])
     if not locs:
@@ -175,6 +263,8 @@ def c_location(job, prof):
         return best[0], f"in {best[1]} ({'primary' if best[0] == 1 else 'secondary' if best[0] == .75 else 'acceptable'} area)"
     reloc = prof["objectives"].get("relocation", {})
     if reloc.get("willing"):
+        if geo_class(job, prof)["class"] == "international" and not reloc.get("international"):
+            return 0.0, f"outside the United States ({job.get('location')})"
         return 0.25, f"outside target areas ({job.get('location')}); would need relocation"
     return 0.0, f"outside target areas ({job.get('location')})"
 
@@ -231,7 +321,8 @@ def c_seniority(job, prof):
         elif yrs <= mx + stretch:
             scores.append(0.5); notes.append(f"asks {yrs:g} yrs (stretch)")
         else:
-            scores.append(0.0); notes.append(f"asks {yrs:g} yrs (too senior)")
+            scores.append(round(max(0.1, 0.4 - 0.1 * (yrs - mx - stretch)), 2))  # a penalty, never zero
+            notes.append(f"asks {yrs:g} yrs (too senior)")
     if yrs is not None and mn is not None and yrs < mn:
         scores.append(0.3); notes.append(f"asks only {yrs:g} yrs (likely too junior)")
     lvl = _detect_level(job.get("title"))
@@ -322,7 +413,8 @@ def _with_derived(job: dict) -> dict:
     return j
 
 
-def evaluate(job: dict, prof: dict) -> dict:
+def evaluate(job: dict, prof: dict, analysis: dict | None = None) -> dict:
+    """`analysis` is a cached LLM reading of the requirements (see analysis.py); it replaces the rules' reading."""
     ob, ev = prof["objectives"], prof["evaluation"]
     job = _with_derived(job)
     excluded = []
@@ -354,10 +446,22 @@ def evaluate(job: dict, prof: dict) -> dict:
         if rule_matches(rule, job):
             excluded.append(_rule_text(rule))
 
+    qualify = eligibility.check(job, prof)
+    if (prof.get("pipeline") or {}).get("enforce_eligibility"):
+        excluded += [f"not eligible: {f}" for f in qualify["failures"]
+                     if not (f.startswith("remote role") and any(x.startswith("remote role") for x in excluded))]
+
     breakdown, unknowns, total_w, acc = [], [], 0.0, 0.0
+    match = analysis or requirements.assess(job, prof)
     for crit in ev["criteria"]:
         fn = BUILTINS.get(crit["id"])
-        score, why = fn(job, prof) if fn else c_custom(job, prof, crit)
+        if crit["id"] == "requirements":
+            score = match["score"]
+            met = sum(r["status"] == "strong" for r in match["requirements"] if r["kind"] == "required")
+            total = sum(r["kind"] == "required" for r in match["requirements"])
+            why = f"{met} of {total} stated requirements met professionally" if total else "no requirement recognized"
+        else:
+            score, why = fn(job, prof) if fn else c_custom(job, prof, crit)
         label = crit.get("label") or crit["id"]
         w = crit["weight"]
         if score is None:
@@ -396,6 +500,22 @@ def evaluate(job: dict, prof: dict) -> dict:
         if rule_matches(adj, job):
             raw += adj["points"]
             notes.append(f"{adj['points']:+g}: {_rule_text(adj)}")
+    floor = ev.get("min_title_match")
+    secondary = False
+    qualifying = not excluded and raw >= ev.get("recommend_threshold", 6)
+    if floor is not None and c_title(job, prof)[0] < floor:
+        limit = round(ev.get("recommend_threshold", 6) - 0.1, 1)
+        if raw > limit:
+            secondary = qualifying  # kept for a second look
+            raw = limit
+            notes.append(f"capped at {limit:g}: title doesn't resemble your targets closely enough (minimum {floor:g})")
+    needs_description = False
+    if ev.get("require_description") and not (job.get("description") or "").strip():
+        limit = round(ev.get("recommend_threshold", 6) - 0.1, 1)
+        if raw > limit:
+            needs_description = qualifying and not secondary
+            raw = limit
+            notes.append(f"capped at {limit:g}: no description to read; open the posting before deciding")
     for cap in ev.get("caps", []):
         if rule_matches(cap, job) and raw > cap["max_score"]:
             raw = cap["max_score"]
@@ -414,5 +534,9 @@ def evaluate(job: dict, prof: dict) -> dict:
         verdict = "weak"
     return {"title": job.get("title"), "company": job.get("company"), "url": job.get("url"),
             "rule_score": score, "weighted_score": round(weighted, 2), "verdict": verdict, "excluded_because": excluded,
+            "geography": geo_class(job, prof), "open_status": signals.open_status(job, prof), "secondary_review": secondary, "needs_description": needs_description,
             "breakdown": breakdown, "adjustments_and_caps": notes, "unknowns": unknowns,
+            "eligibility": qualify, "competitiveness": match, "friction": signals.friction(job),
+            "tier": signals.tier(score, verdict, prof, signals.friction(job)["level"]),
+            "fresh": signals.is_fresh(job, prof), "credibility": signals.credibility(job),
             "verified": bool(job.get("verified"))}

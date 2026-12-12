@@ -14,9 +14,13 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 BASE_COLUMNS = ["id", "date_found", "company", "role", "location", "work_arrangement", "url", "source",
                 "posted_date", "deadline", "pay", "years_required", "rule_score", "fit_score", "why_fit",
                 "verified", "status", "status_date", "next_action", "next_action_date", "contact", "notes",
-                "posting_id", "requisition_id", "possible_duplicate_of"]
+                "posting_id", "requisition_id", "possible_duplicate_of", "decision_reason"]
 STATUSES = ["new", "drafted", "ready-to-submit", "applied", "interviewing", "offer", "accepted",
             "closed", "withdrawn", "on-hold", "skipped", "needs-user"]
+# Why a posting was turned down. Recorded as evidence only: nothing here changes the profile by itself.
+REASONS = ["location", "commute", "relocation", "too_senior", "too_junior", "unrelated", "pay", "hours_or_shift",
+           "language", "contract_type", "company", "requirements_gap", "no_description", "not_interested", "other"]
+CLOSING = {"skipped", "withdrawn", "closed"}
 OPEN_STATUSES = {"new", "drafted", "ready-to-submit", "applied", "interviewing", "offer", "on-hold", "needs-user"}
 TRACKING_PARAMS = re.compile(r"^(utm_.*|ref|source|src|jpt|trk|refid|gclid|fbclid|lever-source.*|gh_src)$", re.I)
 CORP_SUFFIX = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|gmbh|plc|sa|ag|group|holdings)\b\.?", re.I)
@@ -180,6 +184,12 @@ class Tracker:
                 raise ValueError(f"status must be one of {STATUSES}")
             fields.setdefault("status_date", dt.date.today().isoformat())
         note = fields.pop("note", None)
+        reason = fields.get("decision_reason")
+        if reason:
+            if reason not in REASONS:
+                raise ValueError(f"decision_reason must be one of {REASONS}")
+            if (fields.get("status") or row.get("status")) not in CLOSING:
+                raise ValueError("a decision_reason goes with a skipped, withdrawn or closed posting")
         for k, v in fields.items():
             if k not in self.columns:
                 raise KeyError(f"Unknown column {k}")

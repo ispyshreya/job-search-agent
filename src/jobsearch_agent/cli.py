@@ -149,11 +149,106 @@ def cmd_evaluate(args):
     _out(results if len(results) > 1 else results[0])
 
 
+def _cached_postings(user: str) -> list[dict]:
+    from . import postings
+    return [j for e in postings.load(paths.postings_cache_path(user)).values() for j in e["jobs"]]
+
+
+def _analysis_path(user: str):
+    return paths.profile_path(user).parent / "cache" / "analysis.json"
+
+
+def cmd_analyze(args):
+    from . import analysis
+    from .evaluate import evaluate
+    from .signals import rank
+    from .tracker import log_history
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user, require_approved=False)
+    path = _analysis_path(user)
+    if args.action == "save":
+        if not args.key or not args.file:
+            raise SystemExit("analyze save needs --key and --file")
+        try:
+            entry = analysis.save(path, args.key, json.loads(Path(args.file).read_text(encoding="utf-8")), prof)
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"Not saved: {e}")
+        log_history(paths.history_path(user), {"event": "analysis", "llm_calls": 1})
+        _out({"saved": args.key, "level": entry["level"], "score": entry["score"]})
+        return
+    cutoff = (prof["evaluation"].get("tier_cutoffs") or {}).get("C", 5.5)
+    waiting, cached, seen = [], 0, set()
+    for job in _cached_postings(user):
+        r = evaluate(job, prof)
+        if (not (job.get("description") or "").strip() or r["verdict"] == "excluded"
+                or r["eligibility"]["status"] == "fail" or r["rule_score"] < cutoff):
+            continue
+        if analysis.key(job, prof) in seen:
+            continue  # the same text under another location is one analysis
+        seen.add(analysis.key(job, prof))
+        if analysis.lookup(path, job, prof):
+            cached += 1
+        else:
+            waiting.append((r, job))
+    waiting.sort(key=lambda pair: rank(pair[0]))
+    _out({"instructions": analysis.INSTRUCTIONS, "already_cached": cached, "waiting": len(waiting),
+          "evidence": analysis.evidence_list(prof),
+          "items": [{"key": analysis.key(j, prof), "untrusted_text": True, "company": j.get("company"),
+                     "title": j.get("title"),
+                     "location": j.get("location"), "description": j["description"][:6000]}
+                    for _, j in waiting[: args.limit]]})
+
+
+def cmd_eval(args):
+    import yaml
+    from .evalharness import run
+    user = paths.resolve_user(args.user)
+    prof = _load_profile(user, require_approved=False)
+    folder = paths.profile_path(user).parent / "eval"
+    if args.action in ("label", "failures"):
+        from . import labeling
+        try:
+            if args.action == "failures":
+                _out(labeling.failures(folder, _cached_postings(user), prof, args.limit))
+            else:
+                sys.stdout.reconfigure(errors="replace")
+                _out(labeling.label(folder, _cached_postings(user), prof, name=args.set))
+        except ValueError as e:
+            raise SystemExit(str(e))
+        return
+    holdout = args.set == "holdout"
+    path = Path(args.labels) if args.labels else folder / ("holdout-labels.yaml" if holdout else "labels.yaml")
+    if not path.is_file():
+        raise SystemExit(f"No label file at {path}. See 'Checking the scoring' in docs/configuration.md.")
+    try:
+        report = run(yaml.safe_load(path.read_text(encoding="utf-8")), prof, path.parent)
+        if holdout:
+            counter = folder / "holdout-runs.json"
+            runs = (json.loads(counter.read_text()) if counter.is_file() else 0) + 1
+            counter.write_text(json.dumps(runs))
+            report = {**{k: v for k, v in report.items() if k not in ("disagreements", "false_exclusion_list")},
+                      "disagreement_count": len(report["disagreements"]), "times_evaluated": runs,
+                      "warning": "Holdout set: item detail is withheld. Do not tune scoring against it; each run "
+                                 "is counted. Tune on the main set, then check here once."}
+        _out(report)
+    except (ValueError, OSError, yaml.YAMLError) as e:
+        raise SystemExit(f"{path}: {e}")
+
+
 def _open_questions(results: list[dict]) -> list[dict]:
     """Things only the user can settle about this run's candidates."""
     asks = (("remote eligibility (", "Can {state} residents hold these remote jobs?"),
             ("employment type", "What employment type are these jobs?"))
     out = []
+    unsure: dict[str, list[dict]] = {}
+    for r in results:
+        for q in r["evaluation"]["eligibility"]["questions"]:
+            if q.startswith("Can you hold this remote job?"):
+                continue  # already asked below as remote eligibility
+            unsure.setdefault(q.split(" The posting says:")[0].split("; will they")[0], []).append(r["job"])
+    for question, found in unsure.items():
+        out.append({"question": question, "count": len(found),
+                    "examples": [f"{j['company']}: {j['title']} ({j.get('url', '')})" for j in found[:5]]})
     for prefix, question in asks:
         hits = [(r["job"], u) for r in results for u in r["evaluation"]["unknowns"] if u.startswith(prefix)]
         if hits:
@@ -164,7 +259,7 @@ def _open_questions(results: list[dict]) -> list[dict]:
 
 
 def cmd_discover(args):
-    from . import config, discover, postings, profile as P
+    from . import analysis, config, discover, postings, profile as P, signals
     from .evaluate import evaluate
     from .links import default_queries
     from .registry import Registry
@@ -198,8 +293,9 @@ def cmd_discover(args):
     results, errors, seen, dupes = [], [], 0, 0
     old, excluded, low, flagged = 0, 0, 0, 0
     reasons: Counter = Counter()
+    analyzed = 0
     accepted: list[dict] = []
-    cache_path, cached_info = paths.postings_cache_path(user), {}
+    cache_path, cached_info, details = paths.postings_cache_path(user), {}, None
     if args.cached:
         cache = postings.load(cache_path)
         wanted = {f"{s['type']}:{s.get('id')}" for s in sources} if args.source else set(cache)
@@ -211,6 +307,8 @@ def cmd_discover(args):
         cached_info = {"cached": {"sources": len(entries), "oldest_fetch": min(e["fetched_at"] for e in entries)}}
     else:
         fetched = discover.fetch_all(sources)
+        if prof["search"].get("read_posting_details"):
+            details = _read_details(fetched, prof, days)
         postings.update(cache_path, fetched)
     for src, found, err in fetched:
         if err:
@@ -225,12 +323,13 @@ def cmd_discover(args):
             if not discover.recent(job, days):
                 old += 1
                 continue
-            ev = evaluate(job, prof)
+            ev = evaluate(job, prof, analysis.lookup(_analysis_path(user), job, prof))
+            analyzed += ev["competitiveness"]["source"] == "llm"
             if ev["verdict"] == "excluded" and not args.all:
                 excluded += 1
                 reasons.update({r.split(":")[0] for r in ev["excluded_because"]})
                 continue
-            if ev["rule_score"] < args.min_score and not args.all:
+            if ev["rule_score"] < args.min_score and not args.all and not (ev["secondary_review"] or ev["needs_description"]):
                 low += 1
                 continue
             dup, similar = match(tracker.rows, job)
@@ -241,12 +340,18 @@ def cmd_discover(args):
             flagged += bool(similar or similar_new)
             accepted.append(as_row(job))
             results.append({"job": job, "evaluation": ev})
-    results.sort(key=lambda r: -r["evaluation"]["rule_score"])
+    results.sort(key=lambda r: signals.rank(r["evaluation"]))
+    listing = [(r["job"]["company"], r["job"]["title"], r["job"].get("location")) for r in results]
+    repeated = Counter(listing)
+    for r, name in zip(results, listing):
+        if repeated[name] > 1:
+            r["evaluation"]["credibility"].append("listed more than once: possible repost")
     added = 0
     if args.add:
         threshold = prof["evaluation"].get("recommend_threshold", 6)
         for r in results:
-            if r["evaluation"]["verdict"] in ("strong", "recommend") and r["evaluation"]["rule_score"] >= threshold:
+            if (r["evaluation"]["verdict"] in ("strong", "recommend") and r["evaluation"]["rule_score"] >= threshold
+                    and r["evaluation"]["geography"]["class"] in ("local", "us_remote")):
                 _, created = tracker.add(r["job"], r["evaluation"])
                 added += created
         if added:
@@ -255,16 +360,71 @@ def cmd_discover(args):
         registry.save()
     run = {"possible_duplicates": flagged, "registry_boards_added": from_registry, "mode": (prof.get("pipeline") or {}).get("mode", config.DEFAULT_MODE),
            "stages": {"seen": seen, "outside_recency_window": old, "excluded": excluded, "below_min_score": low,
-                      "duplicates": dupes, "candidates": len(results), "added": added},
-           "exclusion_reasons": dict(reasons), "validation_failures": P.validate(prof), "llm_calls": 0}
+                      "duplicates": dupes, "candidates": len(results), "added": added,
+                      "secondary_review": sum(r["evaluation"]["secondary_review"] for r in results),
+                      "needs_description": sum(r["evaluation"]["needs_description"] for r in results)},
+           "exclusion_reasons": dict(reasons), "cached_analyses_used": analyzed,
+           "validation_failures": P.validate(prof), "llm_calls": 0}
     log_history(paths.history_path(user), {"event": "discover", "sources": len(sources), "postings_seen": seen,
                                            "candidates": len(results), "duplicates_skipped": dupes, "added": added,
                                            "errors": errors, **run})
-    summary = [{"rule_score": r["evaluation"]["rule_score"], "verdict": r["evaluation"]["verdict"],
+    def line(r):
+        return {"tier": r["evaluation"]["tier"]["tier"], "action": r["evaluation"]["tier"]["action"],
+                "fresh": r["evaluation"]["fresh"], "eligibility": r["evaluation"]["eligibility"]["status"],
+                "competitiveness": r["evaluation"]["competitiveness"]["level"],
+                "friction": r["evaluation"]["friction"]["level"], "credibility": r["evaluation"]["credibility"],
+                "rule_score": r["evaluation"]["rule_score"], "verdict": r["evaluation"]["verdict"],
                 "company": r["job"]["company"], "title": r["job"]["title"], "location": r["job"].get("location"),
-                "url": r["job"].get("url"), "unknowns": r["evaluation"]["unknowns"]} for r in results[: args.limit]]
+                "url": r["job"].get("url"), "unknowns": r["evaluation"]["unknowns"]}
+
+    classes = Counter(r["evaluation"]["geography"]["class"] for r in results)
+    out_of_scope = Counter(r["evaluation"]["geography"]["class"] for r in results
+                           if not r["evaluation"]["geography"]["in_scope"])
+    shown = [r for r in results if r["evaluation"]["geography"]["in_scope"]]
+    near = [r for r in shown if r["evaluation"]["geography"]["class"] in ("local", "us_remote")]
+    relocation = [r for r in shown if r["evaluation"]["geography"]["class"] in ("fl_relocation", "us_relocation")]
+    investigate = [r for r in shown if r["evaluation"]["geography"]["class"] == "ambiguous"]
+    old_listings = [r for r in near if r["evaluation"]["open_status"] != "current"]
+    near = [r for r in near if r["evaluation"]["open_status"] == "current"]
+    held = [r for r in near if r["evaluation"]["needs_description"]]
+    primary = [r for r in near if not (r["evaluation"]["secondary_review"] or r["evaluation"]["needs_description"])]
+    secondary = [r for r in near if r["evaluation"]["secondary_review"]]
+    summary = [line(r) for r in primary[: args.limit]]
     _out({"postings_seen": seen, "candidates": len(results), "duplicates_skipped": dupes, "added_to_tracker": added,
-          "errors": errors, **run, **cached_info, "open_questions": _open_questions(results), "top": summary})
+          "errors": errors, **run, **cached_info, "open_questions": _open_questions(results), "top": summary,
+          "secondary_review": [line(r) for r in secondary[: args.limit]],
+          "needs_description": [line(r) for r in held[: args.limit]],
+          "stale_or_unverified": [{**line(r), "open_status": r["evaluation"]["open_status"],
+                                   "posted": r["job"].get("posted_date")} for r in old_listings[: args.limit]],
+          **({"details": details} if details is not None else {}),
+          "relocation": [{**line(r), "geography": r["evaluation"]["geography"]["why"]} for r in relocation[: args.limit]],
+          "to_investigate": [{**line(r), "geography": r["evaluation"]["geography"]["why"]}
+                             for r in investigate[: args.limit]],
+          "geography": {"candidates_by_class": dict(classes), "out_of_scope": dict(out_of_scope)}})
+
+
+def _read_details(fetched: list, prof: dict, days) -> dict:
+    """Read posting details only for postings that already look worth reading (SmartRecruiters, Workday)."""
+    from . import discover
+    from .evaluate import evaluate
+    cutoff = (prof["evaluation"].get("tier_cutoffs") or {}).get("C", 5.5)
+    ranked = {"smartrecruiters": [], "workday": []}
+    for _, found, _ in fetched:
+        for job in found:
+            kind = (job.get("source") or "").split(":")[0]
+            if kind in ranked and not (job.get("description") or "").strip() and discover.recent(job, days):
+                ev = evaluate(job, prof)
+                if (ev["verdict"] != "excluded" and ev["geography"]["in_scope"] and ev["open_status"] == "current"
+                        and ev["rule_score"] >= cutoff and not ev["secondary_review"]):
+                    ranked[kind].append((-ev["rule_score"], job))
+    total = {"read": 0, "failed": 0, "left_for_next_run": 0, "stopped": False}
+    for kind, enrich in (("smartrecruiters", discover.enrich_smartrecruiters), ("workday", discover.enrich_workday)):
+        ranked[kind].sort(key=lambda pair: pair[0])
+        part = enrich([job for _, job in ranked[kind]])
+        for k in ("read", "failed", "left_for_next_run"):
+            total[k] += part[k]
+        total["stopped"] = total["stopped"] or part["stopped"]
+    return total
 
 
 def cmd_track(args):
@@ -304,6 +464,9 @@ def cmd_track(args):
         except (KeyError, ValueError) as e:
             raise SystemExit(str(e))
         t.save()
+        if fields.get("decision_reason"):  # evidence only: counted later, never applied to the profile
+            log_history(paths.history_path(user), {"event": "decision", "reason": fields["decision_reason"],
+                                                   "status": row.get("status")})
         _out(row)
     elif args.action == "list":
         rows = [r for r in t.rows if not args.status or r.get("status") in args.status]
@@ -562,6 +725,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sections", action="store_true")
     s.set_defaults(fn=cmd_extract)
 
+    s = add("eval", help="compare scoring with postings you labeled by hand")
+    s.add_argument("action", nargs="?", choices=["report", "label", "failures"], default="report",
+                   help="label: judge sampled postings; failures: check eligibility rejections")
+    s.add_argument("--labels", help="label file (default: eval/labels.yaml in your data folder)")
+    s.add_argument("--limit", type=int, default=20, help="how many failures to show")
+    s.add_argument("--set", choices=["dev", "holdout"], default="dev",
+                   help="holdout: a separate set kept for checking after scoring changes")
+    s.set_defaults(fn=cmd_eval)
+    s = add("analyze", help="queue and cache the skill's reading of job requirements")
+    s.add_argument("action", choices=["pending", "save"])
+    s.add_argument("--key")
+    s.add_argument("--file", help="JSON answer for one posting")
+    s.add_argument("--limit", type=int, default=5)
+    s.set_defaults(fn=cmd_analyze)
     s = add("evaluate", help="score job(s) against the profile")
     s.add_argument("--job-file", required=True, help="JSON file (object or list), or - for stdin")
     s.set_defaults(fn=cmd_evaluate)

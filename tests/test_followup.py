@@ -139,7 +139,7 @@ def test_rescoring_cached_postings_needs_no_network(me, monkeypatch, capsys):
     with_roles(me)
     out = discover_run(capsys, "--cached", "--days", "0")
     assert out["stages"] == {"seen": 4, "outside_recency_window": 0, "excluded": 2, "below_min_score": 0,
-                             "duplicates": 0, "candidates": 2, "added": 0}
+                             "duplicates": 0, "candidates": 2, "added": 0, "secondary_review": 0, "needs_description": 0}
     assert out["exclusion_reasons"] == {"title is an excluded role": 2}
     assert out["cached"]["sources"] == 2 and out["cached"]["oldest_fetch"]
     assert discover_run(capsys, "--cached")["stages"]["outside_recency_window"] == 2    # profile window still applies
